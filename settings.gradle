@@ -1,3 +1,3 @@
 rootProject.name = "SSAarJwt"
-include ':jwtLibrary'
-include ':jwtApp'
+include ':sdk'
+include ':app'

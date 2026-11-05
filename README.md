@@ -1,6 +1,6 @@
 # suprsend-android-sdk
 
-SuprSend Android SDK 2.x with JWT support (`jwtLibrary` + `jwtApp`).
+SuprSend Android SDK 2.x with JWT support (`sdk` + `app`).
 
 For the legacy 1.x SDK, see [suprsend-android-sdk-old](https://github.com/suprsend/suprsend-android-sdk-old).
 

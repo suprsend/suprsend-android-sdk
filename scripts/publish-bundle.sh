@@ -12,7 +12,7 @@
 
 # For JWT use 2.X.X
 
-MODULE="jwtLibrary"
+MODULE="sdk"
 
 echo "Publishing module: :$MODULE"
 

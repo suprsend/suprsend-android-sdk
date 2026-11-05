@@ -30,13 +30,13 @@ android {
     }
     signingConfigs {
         getByName("debug") {
-            storeFile = file("../debug.jks")
+            storeFile = file("keystore/debug.jks")
             storePassword = "debugdebug"
             keyAlias = "debug"
             keyPassword = "debugdebug"
         }
         create("release") {
-            storeFile = file("../debug.jks")
+            storeFile = file("keystore/debug.jks")
             storePassword = "debugdebug"
             keyAlias = "debug"
             keyPassword = "debugdebug"
@@ -94,8 +94,8 @@ dependencies {
     implementation("com.google.firebase:firebase-crashlytics:18.2.1")
 
     if (Deps.RUN_LIB) {
-        implementation(project(":jwtLibrary"))
-        println("Using shared library :jwtLibrary")
+        implementation(project(":sdk"))
+        println("Using shared library :sdk")
     } else {
         val dependency = "${Deps.Publication.GROUP}:${Deps.Publication.PUBLISH_ARTIFACT_ID}:${Deps.Publication.VERSION}"
         implementation(dependency)

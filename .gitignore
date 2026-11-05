@@ -10,6 +10,6 @@
 local.properties
 /buildSrc/.gradle
 /buildSrc/build
-/jwtApp/build
-/jwtApp/.gradle
-/jwtLibrary/build
+/app/build
+/app/.gradle
+/sdk/build
