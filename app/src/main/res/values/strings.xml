@@ -1,14 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SuprSend Android SDK Sample</string>
-    <string name="allow_all_notifications">Allow all notifications</string>
-    <string name="mark_unread">Mark UnRead</string>
-    <string name="mark_read">Mark Read</string>
-    <string name="click">Click</string>
-    <string name="expiry">Expires in</string>
-    <string name="createdOn">CreatedOn : </string>
-    <string name="archive">Archive</string>
-    <string name="no_data_available">No data available</string>
-    <string name="no_internet">No internet connection available</string>
-    <string name="interacted">Interacted</string>
+    <string name="app_name">SuprSend Example</string>
+
+    <string name="login_title">Sign in</string>
+    <string name="login_subtitle">Enter a distinct id to identify this user with SuprSend.</string>
+    <string name="login_distinct_id">DISTINCT ID</string>
+    <string name="login_distinct_id_hint">e.g. user@example.com</string>
+    <string name="login_tenant_id">TENANT ID (OPTIONAL)</string>
+    <string name="tenant_hint">e.g. acme</string>
+    <string name="login_user_token">Enable user token</string>
+    <string name="login_user_token_hint">Fetch a JWT and auto-refresh it. When off, identifies with just the distinct id.</string>
+    <string name="login_continue">Continue</string>
+
+    <string name="home_welcome">Welcome</string>
+    <string name="home_active_tenant">ACTIVE TENANT</string>
+    <string name="home_switch">Switch</string>
+    <string name="home_no_tenant">No tenant set</string>
+    <string name="home_current_tenant">Current: %1$s</string>
+    <string name="home_preferences">Preferences</string>
+    <string name="home_track_event">Track event</string>
+    <string name="home_user_methods">USER METHODS — KEY/VALUE VS DICTIONARY</string>
+    <string name="home_channel_methods">CHANNEL METHODS — ADD / REMOVE</string>
+    <string name="home_logout">Logout</string>
+
+    <string name="back">‹ Back</string>
+    <string name="preferences_title">Preferences</string>
+    <string name="preferences_heading">Notification Preferences</string>
+    <string name="preferences_failed">Failed to load preferences.</string>
+    <string name="preferences_channel_heading">What notifications to allow for channel?</string>
+    <string name="preferences_all_notifications">Allow all notifications</string>
+    <string name="preferences_required_only">Allow required notifications only</string>
+    <string name="preferences_channel_title">%1$s Preferences</string>
+    <string name="preferences_all">All</string>
+    <string name="preferences_all_help">Allow All Notifications, except the ones that I have turned off</string>
+    <string name="preferences_required">Required</string>
+    <string name="preferences_required_help">Allow only important notifications related to account and security settings</string>
+    <string name="preferences_no_data">No Data</string>
 </resources>

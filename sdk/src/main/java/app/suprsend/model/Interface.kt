@@ -35,4 +35,6 @@ enum class ErrorType {
     PERMISSION_DENIED,
     UNSUPPORTED_ACTION,
     NOT_FOUND,
+    TOKEN_INVALID,
+    TOKEN_EXPIRED,
 }

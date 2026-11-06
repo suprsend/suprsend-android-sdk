@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light status bar like iOS -->
+    <style name="Theme.Example" parent="Base.Theme.Example">
+        <item name="android:statusBarColor">@color/background_secondary</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

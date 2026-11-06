@@ -1,53 +1,64 @@
 package app.suprsend.android
 
-import android.annotation.SuppressLint
-import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import androidx.appcompat.app.AppCompatActivity
-import app.suprsend.SuprSend
 import app.suprsend.android.databinding.ActivityLoginBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
+/** Swift example's LoginScreen: distinct id, optional tenant, user-token switch, Continue. */
 class LoginActivity : AppCompatActivity() {
 
-    @SuppressLint("SimpleDateFormat")
+    private lateinit var binding: ActivityLoginBinding
+    private val scope = MainScope()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val binding = ActivityLoginBinding.inflate(layoutInflater)
+        binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        binding.userTypeSp.adapter = getSpinnerAdapter(this, arrayListOf("Retailer", "User"))
-
-        binding.tenantIdEt.setText(AppCreator.getTenantId()?:"")
-        binding.loginTv.setOnClickListener {
-            val email = binding.emailEt.text.toString()
-            AppCreator.setEmail(this, email)
-            AppCreator.storeValue(AppConstants.PREF_TENANT_ID, binding.tenantIdEt.text.toString())
-            CommonAnalyticsHandler.identify(email, AppCreator.getTenantId())
-            CommonAnalyticsHandler.increment("login_count", 1)
-            CommonAnalyticsHandler.setOnce("first_login_at", getReadableDate())
-            CommonAnalyticsHandler.setSuperProperties("user_type", binding.userTypeSp.selectedItem.toString())
-            val intent = Intent(this, HomeActivity::class.java)
-            startActivity(intent)
-            finishAffinity()
-        }
-
-        val jwtTokenBoolean = defaultSharedPreferences.getBoolean("jwtToken", true)
-        binding.jwtTokenCb.isChecked = jwtTokenBoolean
-
-        binding.jwtTokenCb.setOnCheckedChangeListener { _, isChecked ->
-            defaultSharedPreferences.edit().apply {
-                putBoolean("jwtToken", isChecked)
-                apply()
+        binding.distinctIdInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                binding.continueButton.isEnabled = distinctId().isNotEmpty()
             }
-            if (isChecked) {
-                SuprSend.setRefreshUserToken(RefreshUserTokenCallbackImpl())
-            } else {
-                SuprSend.setRefreshUserToken(null)
-            }
-        }
+        })
+        binding.continueButton.setOnClickListener { submit() }
+    }
 
-        CommonAnalyticsHandler.track("login_screen_viewed")
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun distinctId() = binding.distinctIdInput.text.toString().trim()
+
+    private fun submit() {
+        val distinctId = distinctId()
+        if (distinctId.isEmpty()) return
+        val tenantId = binding.tenantIdInput.text.toString().trim().takeIf { it.isNotEmpty() }
+        val enableUserToken = binding.userTokenSwitch.isChecked
+        setInputsEnabled(false)
+
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                SuprSendTokenService.identify(applicationContext, distinctId, tenantId, enableUserToken)
+            }
+            ExampleStorage.saveUser(applicationContext, distinctId, tenantId, enableUserToken)
+            AppRouter.open(this@LoginActivity, Screen.HOME)
+        }
+    }
+
+    private fun setInputsEnabled(enabled: Boolean) {
+        binding.distinctIdInput.isEnabled = enabled
+        binding.tenantIdInput.isEnabled = enabled
+        binding.userTokenSwitch.isEnabled = enabled
+        binding.continueButton.isEnabled = enabled
     }
 }

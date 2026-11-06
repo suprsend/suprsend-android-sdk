@@ -9,21 +9,18 @@ import app.suprsend.base.sdkExecutorService
 import app.suprsend.log.Logger
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ResponseStatus
+import app.suprsend.Emitter
 import app.suprsend.user.preference.Preferences
-import app.suprsend.user.preference.PreferencesImpl
 import app.suprsend.utils.isMobileNumberValid
 import app.suprsend.utils.isValidEmail
 import app.suprsend.utils.runOnUIThread
 import org.json.JSONArray
 import org.json.JSONObject
 
-class User() {
+class User internal constructor(emitter: Emitter) {
 
-    private val preference = PreferencesImpl()
-
-    fun getPreferences(): Preferences {
-        return preference
-    }
+    /** The user's notification preferences. Java: `getPreferences()`. */
+    val preferences = Preferences(emitter)
 
     @WorkerThread
     fun setPreferredLanguage(language: String): ApiResponse {

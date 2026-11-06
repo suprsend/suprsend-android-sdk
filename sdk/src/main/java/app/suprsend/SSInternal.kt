@@ -15,7 +15,7 @@ import app.suprsend.log.LoggerCallback
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ErrorType
 import app.suprsend.model.ResponseStatus
-import app.suprsend.user.preference.SSPreferenceInternal
+import app.suprsend.user.preference.Preferences
 import app.suprsend.utils.filterSSReservedKeys
 import com.auth0.android.jwt.JWT
 import org.json.JSONArray
@@ -329,7 +329,9 @@ internal object SSInternal {
     fun reset(unSubscribeNotification: Boolean) {
         if (unSubscribeNotification)
             removeNotificationToken()
-        SSPreferenceInternal.clearUserPreference()
+        // Before clearing distinctId: cancels queued preference updates so none reach the next user.
+        SuprSend.getInstance().user.preferences.reset()
+        Preferences.clearLegacyStore(context)
         SSInboxInternal.reset()
         suprSendData.distinctId = null
         suprSendData.userToken = null

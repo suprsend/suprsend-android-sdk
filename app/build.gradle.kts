@@ -1,16 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
-    //id("org.jetbrains.kotlin.android")
-    //id("kotlin-android")
-    //kotlin("android")
     kotlin("android")
-    kotlin("kapt")
-    id("com.google.gms.google-services")
-    id("com.google.firebase.crashlytics")
 }
 apply {
     from("$rootDir/ktlint.gradle")
 }
+
+// Keys live in app/secrets.properties, which is gitignored (copy secrets.example.properties to create it).
+// A missing file or empty value falls back to the SDK's defaults, so the app always builds.
+val secrets = Properties().apply {
+    val file = file("secrets.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun secret(key: String): String = (secrets.getProperty(key) ?: "").trim().replace("\"", "\\\"")
+
 android {
     compileSdkVersion(Deps.Android.compileSdk)
     buildToolsVersion(Deps.Android.buildToolsVersion)
@@ -19,14 +25,13 @@ android {
         applicationId = "${Deps.SDK_PACKAGE_NAME}.android"
         minSdkVersion(Deps.Android.minSdk)
         targetSdkVersion(Deps.Android.targetSdk)
-        versionCode = Deps.APP_VERSION_CODE
-        versionName = Deps.APP_VERSION_NAME
+        versionCode = 1
+        versionName = "1.0.0"
         multiDexEnabled = true
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        vectorDrawables {
-            useSupportLibrary = true
-        }
+        buildConfigField("String", "SS_PUBLIC_KEY", "\"${secret("publicKey")}\"")
+        buildConfigField("String", "SS_HOST", "\"${secret("host")}\"")
+        buildConfigField("String", "SS_TOKEN_BASE_URL", "\"${secret("tokenBaseURL")}\"")
     }
     signingConfigs {
         getByName("debug") {
@@ -35,31 +40,14 @@ android {
             keyAlias = "debug"
             keyPassword = "debugdebug"
         }
-        create("release") {
-            storeFile = file("keystore/debug.jks")
-            storePassword = "debugdebug"
-            keyAlias = "debug"
-            keyPassword = "debugdebug"
-        }
     }
     buildFeatures {
-        dataBinding = true
+        viewBinding = true
     }
-
     buildTypes {
-        getByName("debug") {
-            addBuildConfigFields()
-            versionNameSuffix = "(d)"
-            isDebuggable = true
-            isCrunchPngs = false
-            isMinifyEnabled = false
-        }
         getByName("release") {
-            addBuildConfigFields()
-            signingConfig = signingConfigs.getByName("release")
-            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
-            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -70,69 +58,29 @@ android {
     kotlinOptions {
         jvmTarget = "1.8"
     }
-//    packagingOptions {
-//        exclude("META-INF/ktor-client-core.kotlin_module")
-//        exclude("META-INF/ktor-io.kotlin_module")
-//        exclude("META-INF/ktor-http.kotlin_module")
-//        exclude("META-INF/ktor-http-cio.kotlin_module")
-//        exclude("META-INF/ktor-utils.kotlin_module")
-//        exclude("META-INF/ktor-client-serialization.kotlin_module")
-//        exclude("META-INF/ktor-client-logging.kotlin_module")
-//        exclude("META-INF/ktor-client-json.kotlin_module")
-//        exclude("META-INF/kotlinx-serialization-runtime.kotlin_module")
-//    }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
-    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar", "*.aar"))))
+    // Like the Swift example's local package: always build against this repo's SDK.
+    implementation(project(":sdk"))
 
     implementation("org.jetbrains.kotlin:kotlin-stdlib:${Deps.JetBrains.Kotlin.VERSION}")
-//    implementation(Deps.AndroidX.CORE_KTX)
     implementation("androidx.appcompat:appcompat:1.3.1")
     implementation("com.google.android.material:material:${Deps.material}")
-    implementation("androidx.constraintlayout:constraintlayout:2.1.0")
-    implementation("com.google.firebase:firebase-crashlytics:18.2.1")
-
-    if (Deps.RUN_LIB) {
-        implementation(project(":sdk"))
-        println("Using shared library :sdk")
-    } else {
-        val dependency = "${Deps.Publication.GROUP}:${Deps.Publication.PUBLISH_ARTIFACT_ID}:${Deps.Publication.VERSION}"
-        implementation(dependency)
-        println("Using remote library - $dependency")
-    }
-
-//    implementation(files("libs/library-debug.aar"))
+    implementation("androidx.recyclerview:recyclerview:1.2.1")
+    implementation("androidx.multidex:multidex:2.0.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.3.9")
     implementation("com.google.firebase:firebase-messaging:${Deps.Firebase.messaging}")
 
-    implementation("com.mixpanel.android:mixpanel-android:5.9.1")
-
-    implementation("com.github.bumptech.glide:glide:4.12.0")
-    kapt("com.github.bumptech.glide:compiler:4.12.0")
-
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.3.7")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.3.7")
-    implementation("com.github.angads25:toggle:1.1.0")
-    implementation ("io.noties.markwon:core:4.6.2")
-    implementation ("io.noties.markwon:html:4.6.2")
-
     testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test.ext:junit:1.1.3")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.4.0")
+    testImplementation("org.robolectric:robolectric:4.10.3")
 }
 
-fun com.android.build.gradle.internal.dsl.BuildType.addBuildConfigFields() {
-    buildConfigField("String", "SS_BASE_URL", "\"${Deps.SS_BASE_URL}\"")
-    buildConfigField("String", "SS_PUBLIC_API_KEY", "\"${Deps.SS_PUBLIC_API_KEY}\"")
-
-    buildConfigField("String", "SS_INBOX_BASE_URL", "\"${Deps.SS_INBOX_BASE_URL}\"")
-//    buildConfigField("String", "INBOX_SECRET", "\"${Deps.INBOX_SECRET}\"")
-    buildConfigField("String", "SS_INBOX_SUBSCRIBER_ID", "\"${Deps.SS_INBOX_SUBSCRIBER_ID}\"")
-
-    buildConfigField("String", "SS_INBOX_SOCKET_URL", "\"${Deps.SS_INBOX_SOCKET_URL}\"")
-
-    buildConfigField("String", "MX_TOKEN", "\"${Deps.MX_TOKEN}\"")
-    buildConfigField("String", "SS_TENANT_ID", "\"${Deps.SS_TENANT_ID}\"")
-
+// Push needs your Firebase project's google-services.json in app/. Without it the app still builds and runs;
+// push is just not registered (the SDK checks for an initialised FirebaseApp).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
-tasks.register("testClasses")

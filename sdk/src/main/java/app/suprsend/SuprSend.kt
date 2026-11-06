@@ -15,6 +15,7 @@ import app.suprsend.model.ResponseStatus
 import app.suprsend.notification.NotificationActionType
 import app.suprsend.notification.NotificationActionVo
 import app.suprsend.user.User
+import app.suprsend.user.preference.Preferences
 import app.suprsend.utils.ClientUserAgentBuilder
 import app.suprsend.utils.runOnUIThread
 import com.google.firebase.FirebaseApp
@@ -23,7 +24,10 @@ import org.json.JSONObject
 
 class SuprSend private constructor() {
 
-    val user = User()
+    /** Preference events (`PREFERENCES_UPDATED`, `PREFERENCES_ERROR`). Listeners run on the main thread. */
+    val emitter = Emitter()
+
+    val user = User(emitter)
 
     @WorkerThread
     fun identify(distinctId: String, userToken: String? = null, tenantId: String? = null, refreshUserToken: RefreshUserTokenCallback? = null): ApiResponse {
@@ -161,6 +165,7 @@ class SuprSend private constructor() {
 
         fun initialize(context: Context, host: String? = null) {
             SSInternal.context = context.applicationContext
+            Preferences.clearLegacyStore(SSInternal.context)
             initCache()
             if (host != null) {
                 SDKPref.host = host

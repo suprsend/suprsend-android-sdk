@@ -18,11 +18,11 @@ class PreferencesDefaultConfigTest : BaseTest() {
     private val networkClient: NetworkClient = mockk(relaxed = true)
 
     @Test
-    fun verifyIfConfigIsNotPresent() {
+    fun verifyArgsAreSentAndRemembered() {
         UserPreferenceRemote.networkClient = networkClient
         every {
             networkClient.httpCall(
-                url = "https://collector-staging.suprsend.workers.dev/v2/subscriber/U1/full_preference?&tenant_id=T1&show_opt_out_channels=false",
+                url = "https://collector-staging.suprsend.workers.dev/v1/user/U1/preference/?tenant_id=T1&show_opt_out_channels=false",
                 authorization = any(),
                 requestMethod = any(),
                 requestJson = any(),
@@ -35,7 +35,6 @@ class PreferencesDefaultConfigTest : BaseTest() {
         )
         SuprSend.initialize(
             context = context,
-            
             publicApiKey = TestConstants.PUBLIC_API_KEY,
             host = "https://collector-staging.suprsend.workers.dev"
         )
@@ -43,20 +42,17 @@ class PreferencesDefaultConfigTest : BaseTest() {
         suprSend.reset(true)
         val action = suprSend.identify("U1")
         action.assertIsSuccess()
-        val preferences = SuprSend.getInstance().user.getPreferences()
+        val preferences = SuprSend.getInstance().user.preferences
         //Verifying for tenantId T1 and showOptOutChannels false
-        preferences.setPreferenceConfig(
-            tenantId = "T1",
-            showOptOutChannels = false
-        )
-        val data = preferences.fetchUserPreference().getData()
+        val data = preferences.getPreferences(Preferences.Args(tenantId = "T1", showOptOutChannels = false)).body
 
         Assert.assertEquals(5, data?.sections?.size)
         Assert.assertEquals(5, data?.channelPreferences?.size)
-
-        Assert.assertEquals("refund-promotion", data?.sections?.get(0)?.subCategories?.get(0)?.category)
-        Assert.assertEquals(PreferenceOptions.OPT_OUT, data?.sections?.get(0)?.subCategories?.get(0)?.preferenceOptions)
-        Assert.assertEquals(true, data?.sections?.get(0)?.subCategories?.get(0)?.channels?.all { it.preferenceOptions == PreferenceOptions.OPT_OUT })
-
+        Assert.assertEquals("refund-promotion", data.refundPromotion()?.category)
+        Assert.assertEquals(PreferenceOptions.OPT_OUT, data.refundPromotion()?.preference)
+        Assert.assertEquals(true, data.refundPromotion()?.channels?.all { it.preference == PreferenceOptions.OPT_OUT })
+        // Later updates without args reuse these.
+        Assert.assertEquals("T1", preferences.preferenceArgs?.tenantId)
+        Assert.assertEquals(false, preferences.preferenceArgs?.showOptOutChannels)
     }
 }

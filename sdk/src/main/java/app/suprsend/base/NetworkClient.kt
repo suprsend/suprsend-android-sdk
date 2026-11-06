@@ -7,7 +7,6 @@ import app.suprsend.model.ResponseStatus
 import app.suprsend.utils.urlEncode
 import java.io.BufferedReader
 import java.io.DataOutputStream
-import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -22,8 +21,8 @@ fun createSubUrl(keyValues: Map<String, String?>): String {
     return subUrl
 }
 
-class NetworkClient {
-    fun httpCall(
+open class NetworkClient {
+    open fun httpCall(
         url: String,
         authorization: String = "",
         date: String = "",
@@ -43,6 +42,8 @@ class NetworkClient {
         var connection: HttpURLConnection? = null
         var inputStream: InputStream? = null
         var statusCode = 500
+        var responseReceived = false
+        var failure: Exception? = null
         val response = StringBuilder()
 
         try {
@@ -60,7 +61,7 @@ class NetworkClient {
             }
 
             connection.useCaches = false
-            if (requestMethod.equals("POST", true))
+            if (requestMethod.equals("POST", true) || requestJson != null)
                 connection.doOutput = true
             connection.doInput = true
 
@@ -71,24 +72,22 @@ class NetworkClient {
                 wr.close()
             }
 
-            //Get Response
-            try {
-                inputStream = connection.inputStream
-                statusCode = connection.responseCode
-            } catch (ioe: IOException) {
-                if (statusCode >= 400) {
-                    inputStream = connection.errorStream
+            //Get Response. Read the status first: for 4xx/5xx `inputStream` throws, and reading the
+            //code after it used to report every error as 500.
+            statusCode = connection.responseCode
+            responseReceived = true
+            inputStream = if (statusCode >= 400) connection.errorStream else connection.inputStream
+            inputStream?.let { stream ->
+                val bufferedReader = BufferedReader(InputStreamReader(stream))
+                var line: String?
+                while (bufferedReader.readLine().also { line = it } != null) {
+                    response.append(line)
+                    response.append('\r')
                 }
+                bufferedReader.close()
             }
-            val bufferedReader = BufferedReader(InputStreamReader(inputStream))
-
-            var line: String?
-            while (bufferedReader.readLine().also { line = it } != null) {
-                response.append(line)
-                response.append('\r')
-            }
-            bufferedReader.close()
         } catch (e: Exception) {
+            failure = e
             Logger.e(SSConstants.TAG_SUPRSEND, "", e)
         } finally {
             connection?.disconnect()
@@ -100,7 +99,10 @@ class NetworkClient {
         return ApiResponse(
             status = if (statusCode >= 400) ResponseStatus.ERROR else ResponseStatus.SUCCESS,
             statusCode = statusCode,
-            body = responseStr
+            body = responseStr,
+            // Set only when no HTTP response arrived (DNS, timeout, connection reset), so callers can
+            // tell a transport failure from a real HTTP 500.
+            exception = if (responseReceived) null else failure
         )
     }
 
