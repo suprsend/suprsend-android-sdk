@@ -6,13 +6,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.util.Locale
 
-/**
- * org.json ⇄ preference models.
- *
- * Leniency mirrors the Swift SDK's decoding boundaries: an unexpected `digest_schedule` or
- * `properties` shape drops just that field (null) instead of failing the whole response, and an
- * unknown preference value reads as opt-out.
- */
+/** org.json ⇄ preference models. A bad `digest_schedule`/`properties` becomes null instead of failing the response. */
 internal object UserPreferenceParser {
 
     fun parsePreferenceData(jo: JSONObject): PreferenceData = PreferenceData(
@@ -39,10 +33,7 @@ internal object UserPreferenceParser {
         properties = lenient { jo.optObject("properties")?.let { parseProperties(it) } }
     )
 
-    /**
-     * A category returned by an update. Strict like Swift's `try? Category(from:)`: if a required field is
-     * missing the reply is ignored (null), so a malformed reply can never blank out local fields when merged.
-     */
+    /** A category returned by an update, or null if a required field is missing, so a bad reply never blanks local data. */
     fun parseCategoryReply(jo: JSONObject): Category? {
         val required = listOf("name", "category", "preference", "is_editable")
         if (required.any { jo.isNull(it) }) return null
@@ -54,7 +45,7 @@ internal object UserPreferenceParser {
         }
     }
 
-    /** Reads the `error` object a server error reply carries, if any. */
+    /** Reads the `error` object of a server error reply, if any. */
     fun parseError(jo: JSONObject?): ResponseError? {
         val errorJo = jo?.optObject("error") ?: return null
         return ResponseError(
@@ -63,12 +54,9 @@ internal object UserPreferenceParser {
         )
     }
 
-    // region encoding
-
     fun categoryPreferenceBody(preference: PreferenceOptions, optOutChannels: List<String>?): String =
         JSONObject().apply {
             put("preference", preference.wireValue)
-            // null → key omitted, like Swift's encodeIfPresent.
             if (optOutChannels != null) put("opt_out_channels", JSONArray(optOutChannels))
         }.toString()
 
@@ -98,19 +86,16 @@ internal object UserPreferenceParser {
             JSONArray().put(JSONObject().put("channel", channel).put("is_restricted", isRestricted))
         ).toString()
 
-    /** Strings pass through; dictionaries become JSON with sorted keys; unsupported values give null (param omitted). */
+    /** Strings pass through; maps become JSON with sorted keys; unsupported values (incl. NaN/Infinity) give null. */
     fun encodeTags(tags: PreferenceTags?): String? = when (tags) {
         null -> null
         is PreferenceTags.StringValue -> tags.value
         is PreferenceTags.DictionaryValue -> try {
-            StringBuilder().also { appendJson(it, tags.value) }.toString()
+            buildString { appendJson(this, tags.value) }
         } catch (e: Exception) {
-            // Unsupported value type, non-string key, or NaN/Infinity (org.json rejects those).
             null
         }
     }
-
-    // endregion
 
     private fun parseSection(jo: JSONObject) = Section(
         name = jo.optStringOrNull("name"),
@@ -198,7 +183,7 @@ internal object UserPreferenceParser {
         else -> ErrorType.UNKNOWN_ERROR
     }
 
-    /** Minimal JSON writer with sorted keys at every level, independent of the org.json implementation's key order. */
+    /** Minimal JSON writer with sorted keys at every level (org.json key order is not guaranteed). */
     private fun appendJson(sb: StringBuilder, value: Any?) {
         when (value) {
             null, JSONObject.NULL -> sb.append("null")

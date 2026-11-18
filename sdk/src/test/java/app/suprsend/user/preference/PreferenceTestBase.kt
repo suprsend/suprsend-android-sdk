@@ -7,6 +7,7 @@ import app.suprsend.SuprSendData
 import app.suprsend.base.NetworkClient
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ResponseStatus
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -107,7 +108,7 @@ abstract class PreferenceTestBase {
     }
 
     internal fun loadSeed() {
-        assertTrue(preferences.getPreferences().isSuccess())
+        assertTrue(runBlocking { preferences.getPreferences() }.isSuccess())
     }
 
     /** Waits past the 1s debounce, then runs the main-thread event deliveries. */

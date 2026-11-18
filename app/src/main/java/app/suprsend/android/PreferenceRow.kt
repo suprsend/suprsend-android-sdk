@@ -4,10 +4,7 @@ import app.suprsend.user.preference.Category
 import app.suprsend.user.preference.ChannelPreference
 import app.suprsend.user.preference.PreferenceData
 
-/**
- * One row of the preferences list. Rows hold the SDK's immutable models, so `==` tells DiffUtil exactly which
- * rows changed after an update.
- */
+/** One row of the preferences list; rows hold immutable SDK models so DiffUtil can compare them with `==`. */
 sealed class PreferenceRow(val key: String) {
     object Title : PreferenceRow("title")
     data class SectionHeader(val index: Int, val name: String, val description: String?) : PreferenceRow("section-$index")
@@ -18,7 +15,6 @@ sealed class PreferenceRow(val key: String) {
     object NoChannels : PreferenceRow("no-channels")
 
     companion object {
-        /** Same structure as the Swift PreferenceScreen: title, sections with categories, then channel-level items. */
         fun from(data: PreferenceData, expandedChannels: Set<String>): List<PreferenceRow> {
             val rows = mutableListOf<PreferenceRow>(Title)
             data.sections.orEmpty().forEachIndexed { index, section ->
@@ -28,11 +24,7 @@ sealed class PreferenceRow(val key: String) {
             }
             rows += ChannelHeader
             val channels = data.channelPreferences
-            if (channels == null) {
-                rows += NoChannels
-            } else {
-                channels.forEach { rows += ChannelItem(it, it.channel in expandedChannels) }
-            }
+            if (channels == null) rows += NoChannels else channels.forEach { rows += ChannelItem(it, it.channel in expandedChannels) }
             return rows
         }
     }

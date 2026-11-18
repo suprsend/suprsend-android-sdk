@@ -1,97 +1,80 @@
 package app.suprsend.user.preference
 
-/*
- * Preference models. All of them are immutable: the SDK never edits an object it has handed out.
- * A change produces a new copy (see Preferences), so UI code can compare old and new values
- * (e.g. RecyclerView DiffUtil) and can read them from any thread.
- */
+// All models are immutable: every change produces a new copy, so they are safe to diff and share across threads.
 
 data class PreferenceData(
-    /** An array of sections within this preference data (optional) */
+    /** Sections of categories. */
     val sections: List<Section>? = null,
-
-    /** An array of channel preferences (optional) */
+    /** Overall channel preferences. */
     val channelPreferences: List<ChannelPreference>? = null
 )
 
 data class Section(
-    /** The name of the section (optional) */
+    /** Section name. */
     val name: String? = null,
-
-    /** A brief description of the section (optional) */
+    /** Section description. */
     val description: String? = null,
-
-    /** The categories within this section (optional) */
+    /** Categories in this section. */
     val subcategories: List<Category>? = null
 )
 
 data class Category(
-    /** The name of the category */
+    /** Display name. */
     val name: String,
-
-    /** The category slug itself */
+    /** Category slug. */
     val category: String,
-
-    /** A brief description of the category (optional) */
+    /** Category description. */
     val description: String? = null,
-
-    /** The preference for this category */
+    /** The user's preference for this category. */
     val preference: PreferenceOptions,
-
-    /** Whether this category is editable or not */
+    /** Whether the user can change it. */
     val isEditable: Boolean,
-
-    /** The channels of this category (optional) */
+    /** Per-channel preferences in this category. */
     val channels: List<CategoryChannel>? = null,
-
-    /** Digest schedule configured for this category (optional) */
+    /** Digest schedule for this category. */
     val digestSchedule: CategoryDigestSchedule? = null,
-
-    /** Custom property configured for this category (optional) */
+    /** Custom property for this category. */
     val properties: CategoryProperties? = null
 )
 
 data class CategoryChannel(
-    /** The name of the channel */
+    /** Channel name. */
     val channel: String,
-
-    /** The preference for this channel in the category */
+    /** The user's preference for this channel in the category. */
     val preference: PreferenceOptions,
-
-    /** Whether this channel is editable or not */
+    /** Whether the user can change it. */
     val isEditable: Boolean
 )
 
 data class ChannelPreference(
-    /** The name of the channel */
+    /** Channel name. */
     val channel: String,
-
-    /** Whether this channel is restricted (only required notifications) or not */
+    /** True when only required notifications are allowed. */
     val isRestricted: Boolean
 )
 
-/** Pagination details returned with a page of categories. */
+/** Pagination details for a page of categories. */
 data class CategoriesMeta(
     val count: Int? = null,
     val limit: Int? = null,
     val offset: Int? = null
 )
 
-/** A page of preference categories. */
+/** A page of categories. */
 data class CategoriesData(
     val meta: CategoriesMeta? = null,
     val results: List<Category>
 )
 
+/** A day of the month for a monthly digest. */
 data class MonthDay @JvmOverloads constructor(
-    /** 1-based position in the month; negative counts from the end */
+    /** 1-based position in the month; negative counts from the end. */
     val pos: Int,
-
-    /** Weekdays the position applies to (optional) */
+    /** Weekdays the position applies to. */
     val day: List<WeekDay>? = null
 )
 
-/** One editable field of a digest schedule: its default, the user's value, and whether it can be changed. */
+/** A digest schedule field: its default, the user's value, and whether it can be changed. */
 data class DigestScheduleField<T>(
     val editPolicy: EditPolicy?,
     val defaultValue: T,
@@ -147,7 +130,7 @@ data class CategoryProperties(
     val choices: List<ChoiceItem>?
 )
 
-/** Digest schedule fields to apply to a category. Omitted (null) fields are left unchanged. */
+/** Digest schedule fields to update; null fields are left unchanged. */
 data class UpdateCategoryDigestSchedulePayload @JvmOverloads constructor(
     val id: String,
     val time: String? = null,
@@ -156,17 +139,13 @@ data class UpdateCategoryDigestSchedulePayload @JvmOverloads constructor(
     val monthdays: List<MonthDay>? = null
 )
 
-/** A category property value to apply, keyed by [CategoryProperties.key]. */
+/** A category property value to update, keyed by [CategoryProperties.key]. */
 data class UpdateCategoryPropertyPayload(
     val key: String,
     val value: PropertyValue
 )
 
-/**
- * Merges a server reply into the local category. Like the web SDK's `Object.assign`: name,
- * preference and editability always come from the reply; a field the reply omits keeps its
- * current value. Returns a new object; neither input is changed.
- */
+/** Merges a server reply: name, preference and editability come from the reply; omitted fields keep their value. */
 internal fun Category.mergedWith(reply: Category): Category = copy(
     name = reply.name,
     preference = reply.preference,

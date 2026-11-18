@@ -12,6 +12,7 @@ import app.suprsend.model.ApiResponse
 import app.suprsend.model.ResponseStatus
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert
 import org.junit.Before
 import org.junit.Test
@@ -69,7 +70,7 @@ class PreferencesTest : BaseTest() {
     }
 
     @Test
-    fun verifyGetPreferences() {
+    fun verifyGetPreferences() = runBlocking<Unit> {
         val preferences = SuprSend.getInstance().user.preferences
         val response = preferences.getPreferences()
 
@@ -83,23 +84,14 @@ class PreferencesTest : BaseTest() {
         Assert.assertEquals(data, preferences.data)
     }
 
-    /**
-     * Covers below cases. Each update changes local data at once; the request goes out 1s later and the
-     * server's reply is merged into the local data before PREFERENCES_UPDATED fires.
-     *  Category
-     *      - OPT_IN and Verify
-     *      - OPT_OUT and Verify
-     *  Category Channel
-     *      - OPT_IN and Verify
-     *      - OPT_OUT and Verify
-     */
+    /** Category and category-channel OPT_IN/OPT_OUT; each server reply is merged into local data before PREFERENCES_UPDATED. */
     @Test
-    fun verifyUpdateCategoryAndChannelPreference() {
+    fun verifyUpdateCategoryAndChannelPreference() = runBlocking<Unit> {
         val preferences = SuprSend.getInstance().user.preferences
         preferences.getPreferences().let { Assert.assertTrue(it.isSuccess()) }
         Assert.assertEquals(PreferenceOptions.OPT_OUT, preferences.data.refundPromotion()?.preference)
 
-        //Update Category - OPT_IN and Verify
+        // Update Category - OPT_IN and Verify
         stubCategoryPatch("""{"preference":"opt_in"}""", "preference/category_update_opt_in.json")
         var event = awaitEvent(Emitter.Event.PREFERENCES_UPDATED) {
             val response = preferences.updateCategoryPreference(category = "refund-promotion", preference = PreferenceOptions.OPT_IN)
@@ -109,7 +101,7 @@ class PreferencesTest : BaseTest() {
         Assert.assertEquals(PreferenceOptions.OPT_IN, event.body.refundPromotion()?.preference)
         Assert.assertEquals(PreferenceOptions.OPT_IN, event.body.refundPromotion()?.channels?.last()?.preference)
 
-        //Update Channel - whatsapp preference opt_out and Verify
+        // Update Channel - whatsapp preference opt_out and Verify
         stubCategoryPatch(
             """{"preference":"opt_in","opt_out_channels":["androidpush","email","webpush","whatsapp"]}""",
             "preference/category_channel_whatsapp_update_opt_out.json"
@@ -122,7 +114,7 @@ class PreferencesTest : BaseTest() {
         Assert.assertEquals("whatsapp", channel?.channel)
         Assert.assertEquals(PreferenceOptions.OPT_OUT, channel?.preference)
 
-        //Update Channel - whatsapp preference opt_in and Verify
+        // Update Channel - whatsapp preference opt_in and Verify
         stubCategoryPatch(
             """{"preference":"opt_in","opt_out_channels":["androidpush","email","webpush"]}""",
             "preference/category_channel_whatsapp_update_opt_in.json"
@@ -134,7 +126,7 @@ class PreferencesTest : BaseTest() {
         Assert.assertEquals("whatsapp", channel?.channel)
         Assert.assertEquals(PreferenceOptions.OPT_IN, channel?.preference)
 
-        //Update - OPT_OUT and Verify
+        // Update - OPT_OUT and Verify
         stubCategoryPatch(
             """{"preference":"opt_out","opt_out_channels":["androidpush","email","webpush"]}""",
             "preference/category_update_opt_out.json"
@@ -146,13 +138,9 @@ class PreferencesTest : BaseTest() {
         Assert.assertEquals(event.body, preferences.data)
     }
 
-    /**
-     * Covers below cases
-     * ALL (unchanged, nothing sent) and verify
-     * REQUIRED and verify
-     */
+    /** Overall channel ALL (unchanged, nothing sent) and REQUIRED. */
     @Test
-    fun verifyChannelPreferenceRestricted() {
+    fun verifyChannelPreferenceRestricted() = runBlocking<Unit> {
         val preferences = SuprSend.getInstance().user.preferences
         preferences.getPreferences().let { Assert.assertTrue(it.isSuccess()) }
 
@@ -160,12 +148,12 @@ class PreferencesTest : BaseTest() {
         Assert.assertEquals("androidpush", channel?.channel)
         Assert.assertEquals(false, channel?.isRestricted)
 
-        //Update - ALL: already unrestricted, so it succeeds without a request
+        // Update - ALL: already unrestricted, so it succeeds without a request
         val unchanged = preferences.updateOverallChannelPreference("androidpush", ChannelLevelPreferenceOptions.ALL)
         Assert.assertTrue(unchanged.isSuccess())
         Assert.assertEquals(false, unchanged.body?.channelPreferences?.get(0)?.isRestricted)
 
-        //Update - REQUIRED and Verify. After the PATCH the SDK refetches full preferences.
+        // Update - REQUIRED and Verify. After the PATCH the SDK refetches full preferences.
         every {
             networkClient.httpCall(
                 url = "${preferenceUrl}channel_preference/",

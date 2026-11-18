@@ -12,6 +12,7 @@ import app.suprsend.user.preference.Fixtures.categoryJson
 import app.suprsend.user.preference.Fixtures.seedWith
 import app.suprsend.user.preference.PreferenceOptions.OPT_IN
 import app.suprsend.user.preference.PreferenceOptions.OPT_OUT
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -34,7 +35,7 @@ class PreferencesSyncTest : PreferenceTestBase() {
     // region Swift PreferencesSyncTests
 
     @Test
-    fun failedStatusWithoutErrorObjectIsAnErrorAndKeepsData() {
+    fun failedStatusWithoutErrorObjectIsAnErrorAndKeepsData() = runBlocking<Unit> {
         val fetches = AtomicInteger()
         respond { request ->
             if (!request.isFetch) null
@@ -85,7 +86,7 @@ class PreferencesSyncTest : PreferenceTestBase() {
     }
 
     @Test
-    fun digestUpdateReturnsServerCategoryAndMergesIt() {
+    fun digestUpdateReturnsServerCategoryAndMergesIt() = runBlocking<Unit> {
         respond { request ->
             if (request.method == "PATCH" && request.endpoint == "/category/marketing/")
                 ok(categoryJson("marketing", "Marketing (server)", "opt_in"))
@@ -115,7 +116,7 @@ class PreferencesSyncTest : PreferenceTestBase() {
     }
 
     @Test
-    fun readMethodsDecodeTheirBodies() {
+    fun readMethodsDecodeTheirBodies() = runBlocking<Unit> {
         respond { request ->
             when (request.endpoint) {
                 "/category/" -> ok(
@@ -149,7 +150,7 @@ class PreferencesSyncTest : PreferenceTestBase() {
     // region URLs and errors
 
     @Test
-    fun urlsUseV1RoutesAndEncodePathSegments() {
+    fun urlsUseV1RoutesAndEncodePathSegments() = runBlocking<Unit> {
         SSInternal.suprSendData.distinctId = "john doe+1"
         SSInternal.suprSendData.tenantId = "tenant a"
 
@@ -418,7 +419,7 @@ class PreferencesSyncTest : PreferenceTestBase() {
             } else null
         }
         val result = AtomicReference<PreferenceAPIResponse>()
-        val thread = Thread { result.set(preferences.getPreferences()) }.apply { start() }
+        val thread = Thread { result.set(runBlocking { preferences.getPreferences() }) }.apply { start() }
         assertTrue(fetchStarted.await(3, TimeUnit.SECONDS))
 
         preferences.reset()

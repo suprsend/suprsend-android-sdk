@@ -14,6 +14,7 @@ import app.suprsend.model.ApiResponse
 import app.suprsend.model.ResponseStatus
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert
 import org.junit.Before
 import org.junit.Test
@@ -82,7 +83,7 @@ class PreferenceJWTTokenExpiredTest : BaseTest() {
     @Before
     fun setUp() {
         suprSend.reset(true)
-        //Need correct token for identify to succeed
+        // Need correct token for identify to succeed
         every { refreshUserToken.getToken(any()) } returns TokenGenerator.generateToken()
 
         val action = suprSend.identify("U1")
@@ -99,14 +100,14 @@ class PreferenceJWTTokenExpiredTest : BaseTest() {
     }
 
     @Test
-    fun verifyTokenExpiredWhileGetPreferences() {
-        //Even though full preference would return 200, the call must fail since the token can't be refreshed
+    fun verifyTokenExpiredWhileGetPreferences() = runBlocking<Unit> {
+        // Even though full preference would return 200, the call must fail since the token can't be refreshed
         expireToken()
         val failed = preferences.getPreferences()
         Assert.assertEquals(ResponseStatus.ERROR, failed.status)
         Assert.assertEquals(expiredMessage, failed.error?.message)
 
-        //If correct token is sent then fetch preference success
+        // If correct token is sent then fetch preference success
         restoreToken()
         val response = preferences.getPreferences()
         Assert.assertTrue(response.isSuccess())
@@ -115,17 +116,17 @@ class PreferenceJWTTokenExpiredTest : BaseTest() {
     }
 
     @Test
-    fun verifyTokenExpiredWhileCategoryPreferenceUpdate() {
+    fun verifyTokenExpiredWhileCategoryPreferenceUpdate() = runBlocking<Unit> {
         Assert.assertTrue(preferences.getPreferences().isSuccess())
 
-        //Expiring token before update call: the change is applied locally, the send fails and is reported as an event
+        // Expiring token before update call: the change is applied locally, the send fails and is reported as an event
         expireToken()
         val error = awaitEvent(Emitter.Event.PREFERENCES_ERROR) {
             Assert.assertTrue(preferences.updateCategoryPreference(category = "refund-promotion", preference = PreferenceOptions.OPT_IN).isSuccess())
         }
         Assert.assertEquals(expiredMessage, error.error?.message)
 
-        //With a correct token: refetch (drops the rejected local change), then update again
+        // With a correct token: refetch (drops the rejected local change), then update again
         restoreToken()
         Assert.assertTrue(preferences.getPreferences().isSuccess())
         val updated = awaitEvent(Emitter.Event.PREFERENCES_UPDATED) {
@@ -135,10 +136,10 @@ class PreferenceJWTTokenExpiredTest : BaseTest() {
     }
 
     @Test
-    fun verifyTokenExpiredWhileChannelPreferenceUpdate() {
+    fun verifyTokenExpiredWhileChannelPreferenceUpdate() = runBlocking<Unit> {
         Assert.assertTrue(preferences.getPreferences().isSuccess())
 
-        //Expiring token before update call
+        // Expiring token before update call
         expireToken()
         val error = awaitEvent(Emitter.Event.PREFERENCES_ERROR) {
             Assert.assertTrue(
@@ -147,7 +148,7 @@ class PreferenceJWTTokenExpiredTest : BaseTest() {
         }
         Assert.assertEquals(expiredMessage, error.error?.message)
 
-        //With a correct token: refetch, then update again
+        // With a correct token: refetch, then update again
         restoreToken()
         Assert.assertTrue(preferences.getPreferences().isSuccess())
         val updated = awaitEvent(Emitter.Event.PREFERENCES_UPDATED) {

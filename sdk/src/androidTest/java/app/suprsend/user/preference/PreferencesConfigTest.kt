@@ -10,6 +10,7 @@ import app.suprsend.model.ApiResponse
 import app.suprsend.model.ResponseStatus
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert
 import org.junit.Test
 
@@ -18,7 +19,7 @@ class PreferencesDefaultConfigTest : BaseTest() {
     private val networkClient: NetworkClient = mockk(relaxed = true)
 
     @Test
-    fun verifyArgsAreSentAndRemembered() {
+    fun verifyArgsAreSentAndRemembered() = runBlocking<Unit> {
         UserPreferenceRemote.networkClient = networkClient
         every {
             networkClient.httpCall(
@@ -43,7 +44,7 @@ class PreferencesDefaultConfigTest : BaseTest() {
         val action = suprSend.identify("U1")
         action.assertIsSuccess()
         val preferences = SuprSend.getInstance().user.preferences
-        //Verifying for tenantId T1 and showOptOutChannels false
+        // Verifying for tenantId T1 and showOptOutChannels false
         val data = preferences.getPreferences(Preferences.Args(tenantId = "T1", showOptOutChannels = false)).body
 
         Assert.assertEquals(5, data?.sections?.size)

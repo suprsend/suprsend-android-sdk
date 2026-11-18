@@ -9,6 +9,7 @@ import app.suprsend.user.preference.Fixtures.categoryJson
 import app.suprsend.user.preference.Fixtures.seedWith
 import app.suprsend.user.preference.PreferenceOptions.OPT_IN
 import app.suprsend.user.preference.PreferenceOptions.OPT_OUT
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +38,7 @@ class PreferencesUnitTest : PreferenceTestBase() {
     }
 
     @Test
-    fun getPreferencesPinsResolvedTenant() {
+    fun getPreferencesPinsResolvedTenant() = runBlocking<Unit> {
         SSInternal.suprSendData.tenantId = "tenant-a"
         preferences.getPreferences()
         assertEquals("tenant-a", preferences.preferenceArgs?.tenantId)
@@ -48,7 +49,7 @@ class PreferencesUnitTest : PreferenceTestBase() {
     }
 
     @Test
-    fun categoryUpdatesRequireFetchedData() {
+    fun categoryUpdatesRequireFetchedData() = runBlocking<Unit> {
         val digest = preferences.updateDigestScheduleInCategory("marketing", UpdateCategoryDigestSchedulePayload("daily"))
         val properties = preferences.updatePropertiesInCategory(
             "marketing", listOf(UpdateCategoryPropertyPayload("region", PropertyValue.of("us")))
@@ -62,7 +63,7 @@ class PreferencesUnitTest : PreferenceTestBase() {
     }
 
     @Test
-    fun categoryUpdatesRejectUnknownCategory() {
+    fun categoryUpdatesRejectUnknownCategory() = runBlocking<Unit> {
         loadSeed()
 
         val digest = preferences.updateDigestScheduleInCategory("missing", UpdateCategoryDigestSchedulePayload("daily"))
@@ -75,7 +76,7 @@ class PreferencesUnitTest : PreferenceTestBase() {
     }
 
     @Test
-    fun emptyCategoryOrChannelIsRejectedBeforeAnyLookup() {
+    fun emptyCategoryOrChannelIsRejectedBeforeAnyLookup() = runBlocking<Unit> {
         loadSeed()
 
         assertEquals("Category parameter is missing", preferences.updateCategoryPreference("", OPT_OUT).error?.message)
@@ -114,7 +115,7 @@ class PreferencesUnitTest : PreferenceTestBase() {
     }
 
     @Test
-    fun categoryUpdatesSendImmediatelyAndEmitErrors() {
+    fun categoryUpdatesSendImmediatelyAndEmitErrors() = runBlocking<Unit> {
         loadSeed()
         SSInternal.suprSendData.distinctId = null // unauthenticated: both requests fail before any HTTP
 
@@ -177,7 +178,7 @@ class PreferencesUnitTest : PreferenceTestBase() {
     }
 
     @Test
-    fun categoryResponseKeepsServerError() {
+    fun categoryResponseKeepsServerError() = runBlocking<Unit> {
         respond { request ->
             if (request.endpoint == "/category/marketing/") status(400, """{"error":{"type":"VALIDATION_ERROR","message":"bad tenant"}}""")
             else null
@@ -191,7 +192,7 @@ class PreferencesUnitTest : PreferenceTestBase() {
     }
 
     @Test
-    fun malformedCategoryReplyIsNotMerged() {
+    fun malformedCategoryReplyIsNotMerged() = runBlocking<Unit> {
         respond { request -> if (request.method == "PATCH") ok("""{"category":"marketing"}""") else null }
         loadSeed()
 

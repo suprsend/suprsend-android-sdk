@@ -1,23 +1,17 @@
 package app.suprsend.user.preference
 
-/**
- * Enums used by the preferences API.
- *
- * Every enum carries its exact server value in [wireValue]. Values are never derived from
- * `Enum.name`, because R8 in consumer apps may rename enum constants and
- * `Locale.getDefault()` lower-casing breaks in some locales (Turkish `I` → `ı`).
- */
+// wireValue is the exact server value; Enum.name isn't used as R8 may rename it and lower-casing breaks in Turkish locale.
 
 /** Category or channel-in-category preference. */
 enum class PreferenceOptions(val wireValue: String) {
-    /** Option to opt in for a preference */
+    /** Opted in. */
     OPT_IN("opt_in"),
 
-    /** Option to opt out for a preference */
+    /** Opted out. */
     OPT_OUT("opt_out");
 
     companion object {
-        /** An unknown value must not fail the whole response, so it maps to [OPT_OUT] (Swift SDK parity). */
+        /** Unknown values map to [OPT_OUT] so they don't fail the whole response. */
         @JvmStatic
         fun fromWire(value: String?): PreferenceOptions =
             values().firstOrNull { it.wireValue.equals(value, ignoreCase = true) } ?: OPT_OUT
@@ -29,10 +23,10 @@ enum class PreferenceOptions(val wireValue: String) {
 
 /** Overall (channel-level) preference. */
 enum class ChannelLevelPreferenceOptions(val wireValue: String) {
-    /** All channels are allowed */
+    /** All notifications. */
     ALL("all"),
 
-    /** Only required channels are allowed */
+    /** Only required notifications. */
     REQUIRED("required")
 }
 
@@ -90,12 +84,7 @@ enum class PropertyValueType(val wireValue: String) {
     }
 }
 
-/**
- * Tags filter used when fetching/updating preferences.
- *
- * Mirrors the web/Swift SDK's `tags: string | Dictionary` shape: pass either a raw string or a
- * map that is serialised to JSON (keys sorted) when sent as a query parameter.
- */
+/** Tags filter: a raw string, or a map sent as JSON with sorted keys. */
 sealed class PreferenceTags {
     data class StringValue(val value: String) : PreferenceTags()
     data class DictionaryValue(val value: Map<String, Any?>) : PreferenceTags()

@@ -2,6 +2,7 @@ package app.suprsend.android
 
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
@@ -60,7 +61,7 @@ class PreferenceAdapter(
         }
     }
 
-    private class StaticHolder(view: android.view.View) : RecyclerView.ViewHolder(view)
+    private class StaticHolder(view: View) : RecyclerView.ViewHolder(view)
 
     private class SectionHolder(private val b: ItemPrefSectionHeaderBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(row: PreferenceRow.SectionHeader) {
@@ -97,7 +98,6 @@ class PreferenceAdapter(
             }
         }
 
-        /** Same colours as the Swift ChannelCheckbox. */
         private fun circle(channel: CategoryChannel): GradientDrawable {
             val context = b.root.context
             val selected = channel.preference == PreferenceOptions.OPT_IN

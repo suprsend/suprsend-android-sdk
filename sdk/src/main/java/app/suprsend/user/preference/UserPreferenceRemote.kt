@@ -9,16 +9,13 @@ import app.suprsend.model.ErrorType
 import org.json.JSONObject
 import java.net.URLEncoder
 
-/** HTTP layer for `v1/user/{distinct_id}/preference/…`, the same routes the Swift and web SDKs use. */
+/** HTTP layer for `v1/user/{distinct_id}/preference/…`. */
 internal object UserPreferenceRemote {
 
     @Volatile
     var networkClient = NetworkClient()
 
-    /**
-     * Performs one request for [distinctId]. The caller captures the id when the user acts, so a
-     * request that fires after a logout can never be sent to the next user's account.
-     */
+    /** Performs one request for [distinctId], captured by the caller so a request after logout never reaches the next user. */
     fun call(
         distinctId: String?,
         path: String?,
@@ -46,7 +43,7 @@ internal object UserPreferenceRemote {
         }
     }
 
-    /** `host/v1/user/{id}/preference/[path/]?k=v&…`; null query values are skipped. Trailing slashes match the Swift SDK. */
+    /** `host/v1/user/{id}/preference/[path/]?k=v&…`; null query values are skipped. */
     fun buildUrl(host: String, distinctId: String, path: String?, query: List<Pair<String, String?>>): String {
         val url = StringBuilder(host.trimEnd('/'))
             .append("/v1/user/").append(encode(distinctId)).append("/preference/")
@@ -60,11 +57,11 @@ internal object UserPreferenceRemote {
 
     fun categoryPath(category: String) = "category/${encode(category)}"
 
-    /** Percent-encodes one path segment or query component; spaces become `%20`, `+` becomes `%2B`. */
+    /** Percent-encodes a path segment or query component (space → `%20`). */
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 }
 
-/** Transport-level outcome of a preferences request: the HTTP code, the JSON body, or an error. */
+/** Outcome of a preferences request: HTTP code, JSON body, or error. */
 internal class RemoteResult(
     val statusCode: Int?,
     val json: JSONObject?,
@@ -82,7 +79,7 @@ internal class RemoteResult(
                 null
             }
 
-            if (api.isSuccess() && code != null && code in 200..299) {
+            if (api.isSuccess() && code in 200..299) {
                 return if (!text.isNullOrEmpty() && json == null) {
                     failure(ResponseError(ErrorType.UNKNOWN_ERROR, "Invalid response body"), code)
                 } else {
@@ -90,7 +87,7 @@ internal class RemoteResult(
                 }
             }
 
-            // Callers check `error`, so a failed request must always carry one.
+            // Callers check `error`, so a failed request always carries one.
             val networkFailure = api.exception != null || code == null
             val serverError = UserPreferenceParser.parseError(json)
             val error = when {

@@ -7,10 +7,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/**
- * Runs [action] and waits for the next [event] (updates are debounced 1s, then sent). Listeners run on the main
- * thread, which is free in instrumented tests, so the latch is released from there.
- */
+/** Runs [action] and waits for the next [event] (updates are sent after the 1s debounce). */
 internal fun awaitEvent(event: Emitter.Event, timeoutSeconds: Long = 5, action: () -> Unit): PreferenceAPIResponse {
     val emitter = SuprSend.getInstance().emitter
     val latch = CountDownLatch(1)

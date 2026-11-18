@@ -11,14 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Per-key trailing debounce, like the Swift SDK's `KeyedDebouncer`.
- *
- * [send] returns immediately (it never blocks the caller). For each key only the latest payload
- * runs, [delayMillis] after its last [send]. Earlier payloads for that key are cancelled while
- * still waiting. Cancelling cannot interrupt an [action] that is already running (HTTP is
- * blocking), so actions check `isActive` after their request returns.
- */
+/** Per-key trailing debounce: only the latest payload per key runs; a running [action] must check `isActive` itself. */
 internal class KeyedDebouncer<P>(
     private val delayMillis: Long,
     private val action: suspend CoroutineScope.(P) -> Unit

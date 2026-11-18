@@ -1,36 +1,33 @@
 package app.suprsend.user.preference
 
 import android.content.Context
-import androidx.annotation.WorkerThread
 import app.suprsend.Emitter
 import app.suprsend.SSInternal
+import app.suprsend.base.Cancellable
 import app.suprsend.base.KeyedDebouncer
+import app.suprsend.base.MainThreadDispatcher
+import app.suprsend.base.ResponseCallback
 import app.suprsend.base.SSConstants
+import app.suprsend.base.sdkCoroutineScope
 import app.suprsend.log.Logger
 import app.suprsend.model.ErrorType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Reads and updates the user's notification preferences. Ported from the Swift SDK's `Preferences`.
+ * Reads and updates the user's notification preferences.
  *
- * - `get…` methods and the digest/properties updates are blocking network calls: use a background thread.
- * - `updateCategoryPreference`, `updateChannelPreferenceInCategory` and `updateOverallChannelPreference`
- *   can be called from any thread, including main. They change [data] right away, return it, and send the
- *   request 1s later (rapid changes to the same category/channel are combined into one request). The
- *   result arrives through [Emitter] events: `PREFERENCES_UPDATED` or `PREFERENCES_ERROR`.
- *
- * Android-specific safety, beyond the Swift port:
- * - Data is immutable and replaced on every change, so UI diffing sees changes and threads never see half-updated data.
- * - Every queued or in-flight request remembers which login it belongs to; after [reset] (logout) it is dropped
- *   instead of being applied to the next user.
+ * - `get…` and digest/properties updates: `suspend` (any thread), or a callback form that runs on the main thread and returns a [Cancellable].
+ * - `update…Preference`: changes [data] at once and sends the request 1s later; the result arrives via [Emitter].
+ * - [reset] drops any pending work of the previous user.
  */
 class Preferences internal constructor(private val emitter: Emitter) {
 
-    /**
-     * Arguments for getting/updating preferences. All fields are optional. A null [showOptOutChannels] means
-     * "not specified": the SDK falls back to the value from the latest [getPreferences] call, or `true`.
-     */
+    /** Arguments for getting/updating preferences. A null [showOptOutChannels] reuses the last [getPreferences] value, or `true`. */
     data class Args @JvmOverloads constructor(
         val tenantId: String? = null,
         val showOptOutChannels: Boolean? = null,
@@ -57,18 +54,18 @@ class Preferences internal constructor(private val emitter: Emitter) {
     internal var preferenceArgs: Args? = null
         private set
 
-    /** "Login number": [reset] bumps it, so work started for a previous user is recognised and dropped. */
+    // Bumped by reset(), so work started for a previous user is dropped.
     @Volatile
     private var session = 0
 
-    /** The latest preference data, or null before [getPreferences] succeeds. Immutable snapshot. */
+    /** The latest preference data, or null before [getPreferences] succeeds. */
     val data: PreferenceData?
         get() = current
 
     private val categoryDebouncer = KeyedDebouncer<PendingCategoryUpdate>(DEBOUNCE_MILLIS) { sendQueuedCategoryUpdate(it) }
     private val channelDebouncer = KeyedDebouncer<PendingChannelUpdate>(DEBOUNCE_MILLIS) { sendQueuedChannelUpdate(it) }
 
-    /** Clears cached data and arguments, and cancels every queued update. Called by `SuprSend.reset()`. */
+    /** Clears cached data and cancels queued updates. Called by `SuprSend.reset()`. */
     fun reset() {
         synchronized(lock) {
             session++
@@ -81,10 +78,9 @@ class Preferences internal constructor(private val emitter: Emitter) {
 
     // region reads
 
-    /** Gets the user's whole preference data and stores it as [data]. */
-    @WorkerThread
-    @JvmOverloads
-    fun getPreferences(args: Args? = null): PreferenceAPIResponse {
+    /** Gets all preferences and stores them as [data]. */
+    @JvmSynthetic
+    suspend fun getPreferences(args: Args? = null): PreferenceAPIResponse {
         val stored = Args(
             tenantId = args?.tenantId ?: configTenantId(),
             showOptOutChannels = args?.showOptOutChannels ?: true,
@@ -95,13 +91,17 @@ class Preferences internal constructor(private val emitter: Emitter) {
             preferenceArgs = stored
             captureSession()
         }
-        return fetchPreferences(user, stored)
+        return withContext(Dispatchers.IO) { fetchPreferences(user, stored) }
     }
 
-    /** Gets a page of categories. */
-    @WorkerThread
+    /** Callback form of [getPreferences]; runs on the main thread. */
     @JvmOverloads
-    fun getCategories(args: CategoryArgs? = null): CategoriesAPIResponse {
+    fun getPreferences(args: Args? = null, callback: ResponseCallback<PreferenceAPIResponse>): Cancellable =
+        launchWithCallback(callback, { PreferenceAPIResponse.failure(it) }) { getPreferences(args) }
+
+    /** Gets a page of categories. */
+    @JvmSynthetic
+    suspend fun getCategories(args: CategoryArgs? = null): CategoriesAPIResponse {
         val query = listOf(
             "tenant_id" to (args?.tenantId ?: configTenantId()),
             "show_opt_out_channels" to (args?.showOptOutChannels ?: true).toString(),
@@ -110,39 +110,57 @@ class Preferences internal constructor(private val emitter: Emitter) {
             "limit" to args?.limit?.toString(),
             "offset" to args?.offset?.toString()
         )
-        return UserPreferenceRemote.call(SSInternal.suprSendData.distinctId, "category", query).toCategoriesResponse()
+        val distinctId = SSInternal.suprSendData.distinctId
+        return withContext(Dispatchers.IO) {
+            UserPreferenceRemote.call(distinctId, "category", query).toCategoriesResponse()
+        }
     }
 
-    /** Gets one category. */
-    @WorkerThread
+    /** Callback form of [getCategories]; runs on the main thread. */
     @JvmOverloads
-    fun getCategory(category: String, args: Args? = null): CategoryAPIResponse {
+    fun getCategories(args: CategoryArgs? = null, callback: ResponseCallback<CategoriesAPIResponse>): Cancellable =
+        launchWithCallback(callback, { CategoriesAPIResponse.failure(it) }) { getCategories(args) }
+
+    /** Gets one category. */
+    @JvmSynthetic
+    suspend fun getCategory(category: String, args: Args? = null): CategoryAPIResponse {
         if (category.isEmpty()) return CategoryAPIResponse.error(missingParameter("Category"))
         val query = listOf(
             "tenant_id" to (args?.tenantId ?: configTenantId()),
             "show_opt_out_channels" to (args?.showOptOutChannels ?: true).toString(),
             "locale" to args?.locale
         )
-        return UserPreferenceRemote
-            .call(SSInternal.suprSendData.distinctId, UserPreferenceRemote.categoryPath(category), query)
-            .toCategoryResponse()
+        val distinctId = SSInternal.suprSendData.distinctId
+        return withContext(Dispatchers.IO) {
+            UserPreferenceRemote.call(distinctId, UserPreferenceRemote.categoryPath(category), query).toCategoryResponse()
+        }
     }
 
-    /** Gets overall channel preferences. Only `tenantId` from [args] is used. */
-    @WorkerThread
+    /** Callback form of [getCategory]; runs on the main thread. */
     @JvmOverloads
-    fun getOverallChannelPreferences(args: Args? = null): PreferenceAPIResponse {
+    fun getCategory(category: String, args: Args? = null, callback: ResponseCallback<CategoryAPIResponse>): Cancellable =
+        launchWithCallback(callback, { CategoryAPIResponse.failure(it) }) { getCategory(category, args) }
+
+    /** Gets overall channel preferences. Only `tenantId` from [args] is used. */
+    @JvmSynthetic
+    suspend fun getOverallChannelPreferences(args: Args? = null): PreferenceAPIResponse {
         val query = listOf("tenant_id" to (args?.tenantId ?: configTenantId()))
-        return UserPreferenceRemote
-            .call(SSInternal.suprSendData.distinctId, "channel_preference", query)
-            .toPreferenceResponse()
+        val distinctId = SSInternal.suprSendData.distinctId
+        return withContext(Dispatchers.IO) {
+            UserPreferenceRemote.call(distinctId, "channel_preference", query).toPreferenceResponse()
+        }
     }
+
+    /** Callback form of [getOverallChannelPreferences]; runs on the main thread. */
+    @JvmOverloads
+    fun getOverallChannelPreferences(args: Args? = null, callback: ResponseCallback<PreferenceAPIResponse>): Cancellable =
+        launchWithCallback(callback, { PreferenceAPIResponse.failure(it) }) { getOverallChannelPreferences(args) }
 
     // endregion
 
     // region optimistic, debounced updates (any thread)
 
-    /** Opts the user in/out of a category. Returns the updated [data] immediately; the request is sent 1s later. */
+    /** Opts the user in/out of a category. Returns the updated [data]; the request is sent 1s later. */
     @JvmOverloads
     fun updateCategoryPreference(
         category: String,
@@ -163,7 +181,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
             current = newData
 
             val showOptOutChannels = resolveShowOptOutChannels(args)
-            // With opt-out channels shown, opting in sends no channel list and the backend decides.
+            // With opt-out channels shown, opting in sends no channel list so the backend decides.
             val optOutChannels = if (showOptOutChannels && preference == PreferenceOptions.OPT_IN) null else updated.optOutChannels()
             categoryDebouncer.send(
                 category,
@@ -178,10 +196,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
         }
     }
 
-    /**
-     * Opts the user in/out of one channel inside a category. Opting a channel in also opts its category in.
-     * Returns the updated [data] immediately; the request is sent 1s later.
-     */
+    /** Opts the user in/out of a channel in a category (opting in also opts the category in). Returns the updated [data]. */
     @JvmOverloads
     fun updateChannelPreferenceInCategory(
         channel: String,
@@ -210,7 +225,6 @@ class Preferences internal constructor(private val emitter: Emitter) {
             current = newData
 
             val showOptOutChannels = resolveShowOptOutChannels(args)
-            // Swift also forces the category to opt-in here when opting a channel in; `updated` already did that.
             categoryDebouncer.send(
                 category,
                 PendingCategoryUpdate(
@@ -224,7 +238,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
         }
     }
 
-    /** Updates an overall channel preference. Returns the updated [data] immediately; the request is sent 1s later. */
+    /** Updates an overall channel preference. Returns the updated [data]; the request is sent 1s later. */
     @JvmOverloads
     fun updateOverallChannelPreference(
         channel: String,
@@ -259,15 +273,11 @@ class Preferences internal constructor(private val emitter: Emitter) {
 
     // endregion
 
-    // region immediate updates (background thread)
+    // region immediate updates
 
-    /**
-     * Updates a category's digest schedule. Sent immediately, not debounced. On success the response body is the
-     * server's updated category, which is also merged into [data], and `PREFERENCES_UPDATED` fires.
-     */
-    @WorkerThread
-    @JvmOverloads
-    fun updateDigestScheduleInCategory(
+    /** Updates a category's digest schedule. Sent immediately; on success the result is merged into [data]. */
+    @JvmSynthetic
+    suspend fun updateDigestScheduleInCategory(
         category: String,
         digestSchedule: UpdateCategoryDigestSchedulePayload,
         args: Args? = null
@@ -275,16 +285,24 @@ class Preferences internal constructor(private val emitter: Emitter) {
         if (category.isEmpty()) return CategoryAPIResponse.error(missingParameter("Category"))
         val (lookup, user) = synchronized(lock) { lookupCategoryLocked(category) to captureSession() }
         val found = lookup.category ?: return CategoryAPIResponse.error(lookup.error)
-        return sendCategoryUpdateNow(user, category, UserPreferenceParser.digestScheduleBody(digestSchedule, found.preference), args)
+        val body = UserPreferenceParser.digestScheduleBody(digestSchedule, found.preference)
+        return withContext(Dispatchers.IO) { sendCategoryUpdateNow(user, category, body, args) }
     }
 
-    /**
-     * Updates a category's properties. Sent immediately, not debounced. On success the response body is the
-     * server's updated category, which is also merged into [data], and `PREFERENCES_UPDATED` fires.
-     */
-    @WorkerThread
+    /** Callback form of [updateDigestScheduleInCategory]; runs on the main thread. */
     @JvmOverloads
-    fun updatePropertiesInCategory(
+    fun updateDigestScheduleInCategory(
+        category: String,
+        digestSchedule: UpdateCategoryDigestSchedulePayload,
+        args: Args? = null,
+        callback: ResponseCallback<CategoryAPIResponse>
+    ): Cancellable = launchWithCallback(callback, { CategoryAPIResponse.failure(it) }) {
+        updateDigestScheduleInCategory(category, digestSchedule, args)
+    }
+
+    /** Updates a category's properties. Sent immediately; on success the result is merged into [data]. */
+    @JvmSynthetic
+    suspend fun updatePropertiesInCategory(
         category: String,
         properties: List<UpdateCategoryPropertyPayload>,
         args: Args? = null
@@ -292,14 +310,52 @@ class Preferences internal constructor(private val emitter: Emitter) {
         if (category.isEmpty()) return CategoryAPIResponse.error(missingParameter("Category"))
         val (lookup, user) = synchronized(lock) { lookupCategoryLocked(category) to captureSession() }
         val found = lookup.category ?: return CategoryAPIResponse.error(lookup.error)
-        return sendCategoryUpdateNow(user, category, UserPreferenceParser.propertiesBody(properties, found.preference), args)
+        val body = UserPreferenceParser.propertiesBody(properties, found.preference)
+        return withContext(Dispatchers.IO) { sendCategoryUpdateNow(user, category, body, args) }
+    }
+
+    /** Callback form of [updatePropertiesInCategory]; runs on the main thread. */
+    @JvmOverloads
+    fun updatePropertiesInCategory(
+        category: String,
+        properties: List<UpdateCategoryPropertyPayload>,
+        args: Args? = null,
+        callback: ResponseCallback<CategoryAPIResponse>
+    ): Cancellable = launchWithCallback(callback, { CategoryAPIResponse.failure(it) }) {
+        updatePropertiesInCategory(category, properties, args)
+    }
+
+    // endregion
+
+    // region callback delivery
+
+    /** Runs [block] and delivers its result (or [onFailure] on exception) to [callback] on the main thread unless cancelled. */
+    private fun <T> launchWithCallback(
+        callback: ResponseCallback<T>,
+        onFailure: (Exception) -> T,
+        block: suspend () -> T
+    ): Cancellable {
+        val job = sdkCoroutineScope.launch(MainThreadDispatcher) {
+            val response = try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(SSConstants.TAG_SUPRSEND, "Preference request failed", e)
+                onFailure(e)
+            }
+            // Outside the try, so an exception thrown by the callback is not reported back to it.
+            if (isActive) callback.onResponse(response)
+        }
+        return object : Cancellable {
+            override fun cancel() = job.cancel()
+        }
     }
 
     // endregion
 
     // region sending
 
-    /** Who the user was when an action started; see [session]. */
     private class UserSession(val session: Int, val distinctId: String?)
 
     private class PendingCategoryUpdate(val user: UserSession, val category: String, val body: String, val args: Args)
@@ -319,10 +375,10 @@ class Preferences internal constructor(private val emitter: Emitter) {
         )
         val response = UserPreferenceRemote.call(user.distinctId, null, query).toPreferenceResponse()
         val body = response.body
-        if (response.error == null && body == null) {
-            return PreferenceAPIResponse.error(ResponseError(ErrorType.UNKNOWN_ERROR, "Empty preference response"), response.statusCode)
-        }
         if (response.error == null) {
+            if (body == null) {
+                return PreferenceAPIResponse.error(ResponseError(ErrorType.UNKNOWN_ERROR, "Empty preference response"), response.statusCode)
+            }
             synchronized(lock) { if (isCurrent(user)) current = body }
         }
         return response
@@ -352,7 +408,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
             if (isCurrent(pending.user)) emitter.emit(Emitter.Event.PREFERENCES_ERROR, response)
             return
         }
-        // Like the web SDK: refetch, then emit the local store.
+        // Refetch, then emit the local store (same as the web SDK).
         fetchPreferences(pending.user, preferenceArgs ?: Args(tenantId = configTenantId(), showOptOutChannels = true))
         if (!isActive || !isCurrent(pending.user)) return
         emitter.emit(Emitter.Event.PREFERENCES_UPDATED, PreferenceAPIResponse.success(200, current))
@@ -375,7 +431,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
             .toCategoryResponse()
     }
 
-    /** Emits the outcome and, on success, merges the server's category into [data] (no refetch, like the web SDK). */
+    /** Emits the outcome and, on success, merges the server's category into [data] without a refetch. */
     private fun applyCategoryReply(user: UserSession, category: String, args: Args, response: CategoryAPIResponse): CategoryAPIResponse {
         val error = response.error
         if (error != null) {
@@ -386,7 +442,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
             if (!isCurrent(user)) return response
             val reply = response.body
             val data = current
-            // Merging keeps pending edits on other categories; skip it if the reply is for another tenant.
+            // Merge (not replace) keeps pending edits on other categories; skip if the reply is for another tenant.
             if (reply != null && data != null && args.tenantId == preferenceArgs?.tenantId && data.findCategory(category) != null) {
                 current = data.replaceCategory(category) { it.mergedWith(reply) }
             }
@@ -402,7 +458,6 @@ class Preferences internal constructor(private val emitter: Emitter) {
 
     private class CategoryLookup(val data: PreferenceData?, val category: Category?, val error: ResponseError?)
 
-    /** Caller must hold [lock]. */
     private fun lookupCategoryLocked(category: String): CategoryLookup {
         val data = current ?: return CategoryLookup(null, null, validationError(CALL_GET_PREFERENCES))
         if (data.sections == null) return CategoryLookup(data, null, validationError("Sections doesn't exist"))
@@ -437,18 +492,16 @@ class Preferences internal constructor(private val emitter: Emitter) {
 
     private fun RemoteResult.toCategoryResponse(): CategoryAPIResponse {
         error?.let { return CategoryAPIResponse.error(it, statusCode) }
-        // Like Swift's `try? Category(from:)`: an unexpected shape gives a null body (no merge), not an error.
+        // An unexpected shape gives a null body (no merge), not an error.
         return CategoryAPIResponse.success(statusCode, json?.let { UserPreferenceParser.parseCategoryReply(it) })
     }
 
     private fun RemoteResult.toCategoriesResponse(): CategoriesAPIResponse {
         error?.let { return CategoriesAPIResponse.error(it, statusCode) }
-        val body = json?.let { jo ->
-            try {
-                UserPreferenceParser.parseCategoriesData(jo)
-            } catch (e: Exception) {
-                null
-            }
+        val body = try {
+            json?.let { UserPreferenceParser.parseCategoriesData(it) }
+        } catch (e: Exception) {
+            null
         }
         return CategoriesAPIResponse.success(statusCode, body)
     }
@@ -459,7 +512,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
         const val DEBOUNCE_MILLIS = 1000L
         private const val CALL_GET_PREFERENCES = "Call getPreferences method before performing action"
 
-        /** SDK 2.x cached preferences in SharedPreferences; this version keeps them in memory only, so remove that copy. */
+        /** Removes the SharedPreferences cache left by SDK 2.x; preferences are now kept in memory only. */
         fun clearLegacyStore(context: Context) {
             try {
                 context.getSharedPreferences(SSConstants.SP_USER_PREFERENCES, Context.MODE_PRIVATE)

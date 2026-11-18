@@ -15,19 +15,10 @@ import app.suprsend.user.preference.ChannelPreference
 import app.suprsend.user.preference.PreferenceAPIResponse
 import app.suprsend.user.preference.PreferenceData
 import app.suprsend.user.preference.PreferenceOptions
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-/**
- * Swift example's PreferenceScreen + PreferenceViewModel.
- *
- * Loading is a blocking network call (background thread). The three update calls are safe on the main thread:
- * they return the changed data at once, and the SDK sends the request 1s later. The server's result arrives
- * through the emitter listeners, which the SDK calls on the main thread.
- */
 class PreferencesActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityPreferencesBinding
@@ -64,7 +55,6 @@ class PreferencesActivity : AppCompatActivity() {
         super.onStart()
         listeners += emitter.on(Emitter.Event.PREFERENCES_UPDATED) { response -> response.body?.let(::render) }
         listeners += emitter.on(Emitter.Event.PREFERENCES_ERROR) { response ->
-            Log.e(SuprSendConstants.TAG, "[Preferences] update error: ${response.error?.message ?: "unknown"}")
             showToast(response.error?.message ?: "Couldn't update preferences")
         }
     }
@@ -83,7 +73,7 @@ class PreferencesActivity : AppCompatActivity() {
     private fun load() {
         binding.loadingProgress.showIf(true)
         scope.launch {
-            val response = withContext(Dispatchers.IO) { preferences.getPreferences() }
+            val response = preferences.getPreferences()
             binding.loadingProgress.showIf(false)
             val body = response.body
             if (body != null) {
@@ -107,21 +97,18 @@ class PreferencesActivity : AppCompatActivity() {
         if (body != null) {
             render(body)
         } else {
-            // The change was rejected locally (e.g. not editable): redraw so the control snaps back.
+            // Rejected by the SDK (e.g. not editable): redraw so the switch snaps back.
             Log.e(SuprSendConstants.TAG, "[Preferences] ${response.error?.message}")
             adapter.notifyDataSetChanged()
         }
     }
 
     private fun updateCategory(category: Category, optIn: Boolean) {
-        applyUpdate(
-            preferences.updateCategoryPreference(category.category, if (optIn) PreferenceOptions.OPT_IN else PreferenceOptions.OPT_OUT)
-        )
+        applyUpdate(preferences.updateCategoryPreference(category.category, PreferenceOptions.from(optIn)))
     }
 
     private fun updateChannelInCategory(category: Category, channel: CategoryChannel) {
-        if (!channel.isEditable) return
-        val next = if (channel.preference == PreferenceOptions.OPT_IN) PreferenceOptions.OPT_OUT else PreferenceOptions.OPT_IN
+        val next = PreferenceOptions.from(channel.preference != PreferenceOptions.OPT_IN)
         applyUpdate(preferences.updateChannelPreferenceInCategory(channel.channel, next, category.category))
     }
 
