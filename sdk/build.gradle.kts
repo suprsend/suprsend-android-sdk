@@ -66,11 +66,7 @@ dependencies {
     // Kept out of the public API (no kotlinx types in signatures), so apps choose their own coroutines version.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.3.9")
     implementation("com.google.firebase:firebase-messaging:${Deps.Firebase.messaging}")
-    implementation("com.googlecode.libphonenumber:libphonenumber:8.12.38")
     implementation("androidx.core:core:1.1.0")
-    implementation ("io.socket:socket.io-client:2.0.0") {
-        exclude("org.json","json")
-    }
     implementation("com.auth0.android:jwtdecode:2.0.2")
 
     testImplementation("junit:junit:4.13.2")

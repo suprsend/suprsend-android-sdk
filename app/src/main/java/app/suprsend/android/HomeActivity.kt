@@ -15,11 +15,10 @@ import app.suprsend.SuprSend
 import app.suprsend.android.databinding.ActivityHomeBinding
 import app.suprsend.android.databinding.ViewButtonPairBinding
 import app.suprsend.model.ApiResponse
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -32,10 +31,15 @@ class HomeActivity : AppCompatActivity() {
     private val scope = MainScope()
     private val user get() = SuprSend.getInstance().user
 
-    private class TestAction(val title: String, val call: () -> ApiResponse)
+    private class TestAction(val title: String, val call: suspend () -> ApiResponse)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Logged out while this screen was being recreated (e.g. rotated during logout).
+        if (ExampleStorage.distinctId(this) == null) {
+            AppRouter.openLogin(this)
+            return
+        }
         binding = ActivityHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -53,6 +57,9 @@ class HomeActivity : AppCompatActivity() {
         addUserMethods(binding.userMethodsContainer)
         addChannelMethods(binding.channelMethodsContainer)
         binding.logoutButton.setOnClickListener { logout() }
+        // Started before this screen was recreated (e.g. rotation): they kept running in SuprSendSession.
+        SuprSendSession.logoutInProgress?.let { awaitLogout(it) }
+        SuprSendSession.tenantSwitchInProgress?.let { awaitTenantSwitch(it) }
 
         if (savedInstanceState == null) requestNotificationPermission()
     }
@@ -77,22 +84,36 @@ class HomeActivity : AppCompatActivity() {
         renderTenant()
     }
 
+    /** The tenant typed in the field; empty means the default tenant (no tenant). */
+    private fun typedTenant() = binding.tenantInput.text.toString().trim().ifEmpty { null }
+
     private fun renderTenant() {
-        val input = binding.tenantInput.text.toString().trim()
         val current = currentTenant()
-        binding.switchTenantButton.isEnabled = input.isNotEmpty() && input != current
+        // Disabled while a switch runs, so a double tap can't start a second one.
+        binding.switchTenantButton.isEnabled = SuprSendSession.tenantSwitchInProgress == null && typedTenant() != current
         binding.tenantStatusText.text =
             if (current == null) getString(R.string.home_no_tenant) else getString(R.string.home_current_tenant, current)
     }
 
+    /** An empty field switches back to the default tenant. See [SuprSendSession.switchTenant]. */
     private fun switchTenant() {
-        val tenant = binding.tenantInput.text.toString().trim()
-        if (tenant.isEmpty() || tenant == currentTenant()) return
-        // Later events and preference calls use this tenant. (The Android SDK switches it locally.)
-        SuprSend.changeTenant(tenant)
-        ExampleStorage.saveTenantId(this, tenant)
-        renderTenant()
-        showToast("Switched to tenant $tenant")
+        val tenant = typedTenant()
+        if (tenant == currentTenant()) return
+        awaitTenantSwitch(SuprSendSession.switchTenant(tenant))
+    }
+
+    private fun awaitTenantSwitch(switch: Deferred<ApiResponse>) {
+        binding.switchTenantButton.isEnabled = false
+        scope.launch {
+            val response = switch.await()
+            renderTenant()
+            if (!response.isSuccess()) {
+                showToast(response.message ?: "Couldn't switch tenant")
+                return@launch
+            }
+            val tenant = currentTenant()
+            showToast(if (tenant == null) "Switched to the default tenant" else "Switched to tenant $tenant")
+        }
     }
 
     // endregion
@@ -140,17 +161,19 @@ class HomeActivity : AppCompatActivity() {
         container.addView(row.root)
     }
 
-    /** SDK calls block on the network, so run them off the main thread, then toast "<title> ok/failed". */
+    /**
+     * Waits for this launch's identify first (after a restart it may still be running; if it failed, it's retried),
+     * then makes the call. SDK suspend calls are main-safe (the request runs on the SDK's thread). Toasts the result.
+     */
     private fun runTest(action: TestAction) {
         scope.launch {
-            val response = withContext(Dispatchers.IO) {
-                try {
-                    action.call()
-                } catch (e: Exception) {
-                    null
-                }
+            val ready = SuprSendSession.ready()
+            if (!ready.isSuccess()) {
+                showToast("${action.title} failed: ${ready.message ?: "not signed in"}")
+                return@launch
             }
-            showToast(if (response?.isSuccess() == true) "${action.title} ok" else "${action.title} failed")
+            val response = action.call()
+            showToast(if (response.isSuccess()) "${action.title} ok" else "${action.title} failed")
         }
     }
 
@@ -158,13 +181,16 @@ class HomeActivity : AppCompatActivity() {
 
     private fun logout() {
         if (!binding.logoutButton.isEnabled) return
+        awaitLogout(SuprSendSession.logout())
+    }
+
+    /** Shows progress until [logout] finishes, then opens Login. */
+    private fun awaitLogout(logout: Deferred<Unit>) {
         binding.logoutButton.isEnabled = false
         binding.logoutButton.text = ""
         binding.logoutProgress.showIf(true)
         scope.launch {
-            // Also cancels queued preference updates, so none reach the next user.
-            withContext(Dispatchers.IO) { SuprSend.getInstance().reset(unSubscribeNotification = true) }
-            ExampleStorage.clear(applicationContext)
+            logout.await()
             AppRouter.openLogin(this@HomeActivity)
         }
     }

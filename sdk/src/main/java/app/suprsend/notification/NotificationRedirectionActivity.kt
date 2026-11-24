@@ -10,6 +10,7 @@ import android.os.Bundle
 import app.suprsend.SSInternal
 import app.suprsend.SuprSend
 import app.suprsend.base.SSConstants
+import app.suprsend.base.launchOnSdk
 import app.suprsend.log.Logger
 import app.suprsend.utils.mapToEnum
 import org.json.JSONObject
@@ -61,17 +62,16 @@ class NotificationRedirectionActivity : Activity() {
             getPushData(activityExtras)
         )
 
-        // Notification Clicked
-        // Using instance since we have to schedule it on sdk thread
-        SuprSend.getInstance().trackEventAsync(
-            eventName = SSConstants.S_EVENT_NOTIFICATION_CLICKED,
-            properties = JSONObject().apply {
-                put("id", notificationActionVo.notificationId)
-                if (notificationActionVo.notificationActionType == NotificationActionType.BUTTON) {
-                    put("label_id", notificationActionVo.id)
-                }
+        // Notification Clicked (in the background)
+        val properties = JSONObject().apply {
+            put("id", notificationActionVo.notificationId)
+            if (notificationActionVo.notificationActionType == NotificationActionType.BUTTON) {
+                put("label_id", notificationActionVo.id)
             }
-        )
+        }
+        launchOnSdk("notificationClicked") {
+            SuprSend.getInstance().track(SSConstants.S_EVENT_NOTIFICATION_CLICKED, properties)
+        }
 
 
         // Remove notification

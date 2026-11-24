@@ -26,11 +26,7 @@ internal object UserPreferenceRemote {
         if (distinctId.isNullOrBlank()) {
             return RemoteResult.failure(validationError("User isn't authenticated. Call identify method before performing any action"))
         }
-        val tokenStatus = SSInternal.refreshTokenIfRequired(distinctId = distinctId)
-        if (!tokenStatus.isSuccess()) {
-            Logger.e(SSConstants.TAG_SUPRSEND, tokenStatus.message ?: "Token refresh failed", tokenStatus.exception)
-            return RemoteResult.from(tokenStatus)
-        }
+        SSInternal.refreshExpiringUserToken(distinctId)
         val response = networkClient.httpCall(
             url = buildUrl(SSInternal.suprSendData.host, distinctId, path, query),
             authorization = SSInternal.suprSendData.publicApiKey ?: "",
@@ -39,7 +35,9 @@ internal object UserPreferenceRemote {
             headers = SSInternal.addSSSignature()
         )
         return RemoteResult.from(response).also { result ->
-            result.error?.let { Logger.e(SSConstants.TAG_SUPRSEND, "Preferences $method $path failed: ${result.statusCode} ${it.type} ${it.message}") }
+            // The path as in the URL: "preference/" for all preferences, "preference/category/x/" for one category.
+            val logPath = "preference/" + (path?.let { "$it/" } ?: "")
+            result.error?.let { Logger.e(SSConstants.TAG_SUPRSEND, "Preferences $method $logPath failed: ${result.statusCode} ${it.type} ${it.message}") }
         }
     }
 

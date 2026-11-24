@@ -1,8 +1,8 @@
 package app.suprsend.fcm
 
-import app.suprsend.SuprSend
 import app.suprsend.SSInternal
 import app.suprsend.base.SSConstants
+import app.suprsend.base.launchOnSdk
 import app.suprsend.log.Logger
 import app.suprsend.notification.SSNotificationHelper
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -21,9 +21,8 @@ class SSFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         try {
-            Logger.i(SSConstants.TAG_SUPRSEND, "FCM onNewToken : $token")
-            val instance = SuprSend.getInstance()
-            instance.user.addFcmPushAsync(token)
+            Logger.v(SSConstants.TAG_SUPRSEND, "FCM onNewToken : $token")
+            launchOnSdk("onNewToken") { SSInternal.registerDeviceFcmToken(token) }
         } catch (e: Exception) {
             Logger.e(SSConstants.TAG_SUPRSEND, "onNewToken", e)
         }

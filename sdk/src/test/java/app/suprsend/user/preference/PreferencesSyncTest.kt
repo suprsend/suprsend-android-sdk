@@ -6,8 +6,8 @@ import app.suprsend.SSInternal
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ErrorType
 import app.suprsend.model.ResponseStatus
-import app.suprsend.user.preference.FakeNetworkClient.Companion.ok
-import app.suprsend.user.preference.FakeNetworkClient.Companion.status
+import app.suprsend.testing.FakeNetworkClient.Companion.ok
+import app.suprsend.testing.FakeNetworkClient.Companion.status
 import app.suprsend.user.preference.Fixtures.categoryJson
 import app.suprsend.user.preference.Fixtures.seedWith
 import app.suprsend.user.preference.PreferenceOptions.OPT_IN
@@ -429,6 +429,77 @@ class PreferencesSyncTest : PreferenceTestBase() {
 
         assertTrue(result.get().isSuccess())
         assertNull(preferences.data)
+    }
+
+    // endregion
+
+    // region Tenant: updates go to the tenant the preferences were loaded for (web's resolveTenantId)
+
+    @Test
+    fun categoryUpdateAfterATenantChangeUsesTheLoadedDefaultTenant() {
+        respond { request ->
+            if (request.method == "PATCH") ok(categoryJson("marketing", "Marketing (server)", "opt_out")) else null
+        }
+        loadSeed() // no tenant: the default tenant's preferences
+        SSInternal.suprSendData.tenantId = "T2"
+
+        preferences.updateCategoryPreference("marketing", OPT_OUT)
+        waitForDebounce()
+
+        val patch = server.patches().single()
+        assertFalse(patch.url, patch.query.contains("tenant_id"))
+        assertEquals(1, updates.size)
+        assertEquals("the reply is merged", "Marketing (server)", category("marketing")?.name)
+    }
+
+    @Test
+    fun overallChannelUpdateAndRefetchAfterATenantChangeUseTheLoadedDefaultTenant() {
+        loadSeed()
+        SSInternal.suprSendData.tenantId = "T2"
+        server.requests.clear()
+
+        preferences.updateOverallChannelPreference("email", ChannelLevelPreferenceOptions.REQUIRED)
+        waitForDebounce()
+
+        assertEquals(listOf("PATCH", "GET"), server.requests.map { it.method })
+        server.requests.forEach { assertFalse(it.url, it.query.contains("tenant_id")) }
+        assertEquals(1, updates.size)
+    }
+
+    @Test
+    fun digestUpdateAfterATenantChangeUsesTheLoadedDefaultTenant() = runBlocking<Unit> {
+        loadSeed()
+        SSInternal.suprSendData.tenantId = "T2"
+        server.requests.clear()
+
+        preferences.updateDigestScheduleInCategory("marketing", UpdateCategoryDigestSchedulePayload("daily"))
+
+        val patch = server.patches().single()
+        assertFalse(patch.url, patch.query.contains("tenant_id"))
+    }
+
+    @Test
+    fun updatesKeepTheTenantThePreferencesWereLoadedFor() {
+        SSInternal.suprSendData.tenantId = "T1"
+        loadSeed()
+        SSInternal.suprSendData.tenantId = "T2"
+
+        preferences.updateCategoryPreference("marketing", OPT_OUT)
+        waitForDebounce()
+
+        val patch = server.patches().single()
+        assertTrue(patch.url, patch.query.contains("tenant_id=T1"))
+    }
+
+    @Test
+    fun tenantPassedToAnUpdateWins() {
+        loadSeed()
+
+        preferences.updateCategoryPreference("marketing", OPT_OUT, Preferences.Args(tenantId = "T3"))
+        waitForDebounce()
+
+        val patch = server.patches().single()
+        assertTrue(patch.url, patch.query.contains("tenant_id=T3"))
     }
 
     // endregion

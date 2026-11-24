@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 /**
  * Verifies that `X-Suprsend-User-Agent` and `X-Suprsend-Client-User-Agent` are
@@ -147,7 +148,7 @@ class SuprSendClientUserAgentHeaderTest : BaseTest() {
     }
 
     @Test
-    fun track_forwardsBothHeadersToNetworkClient() {
+    fun track_forwardsBothHeadersToNetworkClient() = runBlocking<Unit> {
         val headerSlot = slot<Map<String, String>>()
         every {
             networkClient.httpCall(

@@ -1,690 +1,303 @@
 package app.suprsend.user
 
-import androidx.annotation.WorkerThread
-import app.suprsend.SDKPref
-import app.suprsend.SSInternal
-import app.suprsend.base.ActionStatusCallback
-import app.suprsend.base.SSConstants
-import app.suprsend.base.sdkExecutorService
-import app.suprsend.log.Logger
-import app.suprsend.model.ApiResponse
-import app.suprsend.model.ResponseStatus
 import app.suprsend.Emitter
+import app.suprsend.SSInternal
+import app.suprsend.base.Cancellable
+import app.suprsend.base.ResponseCallback
+import app.suprsend.base.SSConstants
+import app.suprsend.base.sdkCall
+import app.suprsend.base.sdkCallWithCallback
+import app.suprsend.model.ApiResponse
+import app.suprsend.model.ErrorType
+import app.suprsend.model.ResponseStatus
 import app.suprsend.user.preference.Preferences
-import app.suprsend.utils.isMobileNumberValid
 import app.suprsend.utils.isValidEmail
-import app.suprsend.utils.runOnUIThread
+import app.suprsend.utils.isValidMobile
+import app.suprsend.utils.toJsonValue
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Updates the user's properties and channels.
+ *
+ * Every method comes in two forms:
+ * - `suspend` (Kotlin): safe to call from the main thread; the request runs on a background thread.
+ * - The same parameters plus a trailing [ResponseCallback] (Java and Kotlin): the callback runs on the main thread,
+ *   and the returned [Cancellable] skips it.
+ *
+ * Calls run in parallel, so two calls made one after the other can reach the server in either order. To keep an
+ * order (for example `set` then `unset` of one key), wait for the first call to finish. With `key, value` methods, always pass the value:
+ * inside a coroutine `set("plan") { … }` passes the lambda as the value rather than as a callback.
+ */
 class User internal constructor(emitter: Emitter) {
 
     /** The user's notification preferences. Java: `getPreferences()`. */
     val preferences = Preferences(emitter)
 
-    @WorkerThread
-    fun setPreferredLanguage(language: String): ApiResponse {
-        return SSInternal.trackOperator(
+    // region properties
+
+    @JvmSynthetic
+    suspend fun setPreferredLanguage(language: String): ApiResponse = sdkCall {
+        SSInternal.trackOperator(
             operator = SSConstants.SET,
-            properties = JSONObject().apply {
-                put(SSConstants.PREFERRED_LANGUAGE, language)
-            },
+            properties = JSONObject().put(SSConstants.PREFERRED_LANGUAGE, language),
             ignoreFilter = true
         )
     }
 
-    fun setPreferredLanguageAsync(language: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = setPreferredLanguage(language)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute setPreferredLanguage", exception = e))
-            }
-        }
-    }
+    fun setPreferredLanguage(language: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { setPreferredLanguage(language) }
 
-    @WorkerThread
-    fun setTimezone(timezone: String): ApiResponse {
-        return SSInternal.trackOperator(
+    @JvmSynthetic
+    suspend fun setTimezone(timezone: String): ApiResponse = sdkCall {
+        SSInternal.trackOperator(
             operator = SSConstants.SET,
-            properties = JSONObject().apply {
-                put(SSConstants.TIME_ZONE, timezone)
-            },
+            properties = JSONObject().put(SSConstants.TIME_ZONE, timezone),
             ignoreFilter = true
         )
     }
 
-    fun setTimezoneAsync(timezone: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = setTimezone(timezone)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute setTimezone", exception = e))
-            }
-        }
+    fun setTimezone(timezone: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { setTimezone(timezone) }
+
+    @JvmSynthetic
+    suspend fun set(key: String, value: Any): ApiResponse = sdkCall {
+        SSInternal.trackOperator(operator = SSConstants.SET, properties = JSONObject().put(key, toJsonValue(value)))
     }
 
-    @WorkerThread
-    fun set(key: String, value: Any): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.SET,
-            properties = JSONObject().apply {
-                put(key, value)
-            }
-        )
+    fun set(key: String, value: Any, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { set(key, value) }
+
+    @JvmSynthetic
+    suspend fun set(properties: JSONObject): ApiResponse = sdkCall {
+        SSInternal.trackOperator(operator = SSConstants.SET, properties = properties)
     }
 
-    fun setAsync(key: String, value: Any, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = set(key, value)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute set", exception = e))
-            }
-        }
+    fun set(properties: JSONObject, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { set(properties) }
+
+    @JvmSynthetic
+    suspend fun unset(key: String): ApiResponse = sdkCall {
+        SSInternal.trackOperator(operator = SSConstants.UNSET, propertiesJA = JSONArray().put(key))
     }
 
-    @WorkerThread
-    fun set(properties: JSONObject): ApiResponse {
-        if (properties.length() == 0) {
-            Logger.i(SSConstants.TAG_SUPRSEND, "data provided is empty")
-            return ApiResponse(status = ResponseStatus.ERROR, message = "data provided is empty")
-        }
-        return SSInternal.trackOperator(
-            operator = SSConstants.SET,
-            properties = properties
-        )
+    fun unset(key: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { unset(key) }
+
+    @JvmSynthetic
+    suspend fun unset(keys: List<String>): ApiResponse = sdkCall {
+        SSInternal.trackOperator(operator = SSConstants.UNSET, propertiesJA = JSONArray(keys))
     }
 
-    fun setAsync(properties: JSONObject, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = set(properties)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute set", exception = e))
-            }
-        }
+    fun unset(keys: List<String>, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { unset(keys) }
+
+    @JvmSynthetic
+    suspend fun setOnce(key: String, value: Any): ApiResponse = sdkCall {
+        SSInternal.trackOperator(operator = SSConstants.SET_ONCE, properties = JSONObject().put(key, toJsonValue(value)))
     }
 
-    @WorkerThread
-    fun unset(key: String): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.UNSET,
-            propertiesJA = JSONArray().apply {
-                put(key)
-            }
-        )
+    fun setOnce(key: String, value: Any, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { setOnce(key, value) }
+
+    @JvmSynthetic
+    suspend fun setOnce(properties: JSONObject): ApiResponse = sdkCall {
+        SSInternal.trackOperator(operator = SSConstants.SET_ONCE, properties = properties)
     }
 
-    fun unsetAsync(key: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = unset(key)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute unSet", exception = e))
-            }
-        }
+    fun setOnce(properties: JSONObject, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { setOnce(properties) }
+
+    /** Increments a number property; use a negative [value] to decrement. Keys starting with `$` or `ss_` are dropped. */
+    @JvmSynthetic
+    suspend fun increment(key: String, value: Number): ApiResponse = sdkCall {
+        SSInternal.trackOperator(operator = SSConstants.ADD, properties = JSONObject().put(key, value))
     }
 
-    @WorkerThread
-    fun unset(keys: List<String>): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.UNSET,
-            propertiesJA = JSONArray().apply {
-                keys.forEach { key ->
-                    put(key)
-                }
-            }
-        )
+    fun increment(key: String, value: Number, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { increment(key, value) }
+
+    /** Increments number properties; use negative values to decrement. Keys starting with `$` or `ss_` are dropped. */
+    @JvmSynthetic
+    suspend fun increment(properties: Map<String, Number>): ApiResponse = sdkCall {
+        val json = JSONObject()
+        properties.forEach { (key, value) -> json.put(key, value) }
+        SSInternal.trackOperator(operator = SSConstants.ADD, properties = json)
     }
 
-    fun unsetAsync(keys: List<String>, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = unset(keys)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute unSet", exception = e))
-            }
-        }
+    fun increment(properties: Map<String, Number>, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { increment(properties) }
+
+    @JvmSynthetic
+    suspend fun append(key: String, value: Any): ApiResponse = sdkCall {
+        SSInternal.trackOperator(operator = SSConstants.APPEND, properties = JSONObject().put(key, toJsonValue(value)))
     }
 
-    @WorkerThread
-    fun setOnce(key: String, value: Any): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.SET_ONCE,
-            properties = JSONObject().apply {
-                put(key, value)
-            }
-        )
+    fun append(key: String, value: Any, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { append(key, value) }
+
+    @JvmSynthetic
+    suspend fun append(properties: JSONObject): ApiResponse = sdkCall {
+        SSInternal.trackOperator(operator = SSConstants.APPEND, properties = properties)
     }
 
-    fun setOnceAsync(key: String, value: Any, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = setOnce(key, value)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute setOnce", exception = e))
-            }
-        }
+    fun append(properties: JSONObject, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { append(properties) }
+
+    @JvmSynthetic
+    suspend fun remove(key: String, value: Any): ApiResponse = sdkCall {
+        SSInternal.trackOperator(operator = SSConstants.REMOVE, properties = JSONObject().put(key, toJsonValue(value)))
     }
 
-    @WorkerThread
-    fun setOnce(properties: JSONObject): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.SET_ONCE,
-            properties = properties
-        )
+    fun remove(key: String, value: Any, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { remove(key, value) }
+
+    @JvmSynthetic
+    suspend fun remove(properties: JSONObject): ApiResponse = sdkCall {
+        SSInternal.trackOperator(operator = SSConstants.REMOVE, properties = properties)
     }
 
-    fun setOnceAsync(properties: JSONObject, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = setOnce(properties)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute setOnce", exception = e))
-            }
-        }
+    fun remove(properties: JSONObject, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { remove(properties) }
+
+    // endregion
+
+    // region channels
+
+    @JvmSynthetic
+    suspend fun addEmail(email: String): ApiResponse = sdkCall {
+        if (!isValidEmail(email)) return@sdkCall invalid(INVALID_EMAIL)
+        channelOperation(SSConstants.APPEND, SSConstants.EMAIL, email)
     }
+
+    fun addEmail(email: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { addEmail(email) }
+
+    @JvmSynthetic
+    suspend fun removeEmail(email: String): ApiResponse = sdkCall {
+        if (!isValidEmail(email)) return@sdkCall invalid(INVALID_EMAIL)
+        channelOperation(SSConstants.REMOVE, SSConstants.EMAIL, email)
+    }
+
+    fun removeEmail(email: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { removeEmail(email) }
+
+    /** [mobile] must be in E.164 format, e.g. `+15555550100`. */
+    @JvmSynthetic
+    suspend fun addSms(mobile: String): ApiResponse = sdkCall {
+        if (!isValidMobile(mobile)) return@sdkCall invalid(INVALID_MOBILE)
+        channelOperation(SSConstants.APPEND, SSConstants.SMS, mobile)
+    }
+
+    fun addSms(mobile: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { addSms(mobile) }
+
+    @JvmSynthetic
+    suspend fun removeSms(mobile: String): ApiResponse = sdkCall {
+        if (!isValidMobile(mobile)) return@sdkCall invalid(INVALID_MOBILE)
+        channelOperation(SSConstants.REMOVE, SSConstants.SMS, mobile)
+    }
+
+    fun removeSms(mobile: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { removeSms(mobile) }
+
+    /** [mobile] must be in E.164 format, e.g. `+15555550100`. */
+    @JvmSynthetic
+    suspend fun addWhatsapp(mobile: String): ApiResponse = sdkCall {
+        if (!isValidMobile(mobile)) return@sdkCall invalid(INVALID_MOBILE)
+        channelOperation(SSConstants.APPEND, SSConstants.WHATS_APP, mobile)
+    }
+
+    fun addWhatsapp(mobile: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { addWhatsapp(mobile) }
+
+    @JvmSynthetic
+    suspend fun removeWhatsapp(mobile: String): ApiResponse = sdkCall {
+        if (!isValidMobile(mobile)) return@sdkCall invalid(INVALID_MOBILE)
+        channelOperation(SSConstants.REMOVE, SSConstants.WHATS_APP, mobile)
+    }
+
+    fun removeWhatsapp(mobile: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { removeWhatsapp(mobile) }
+
+    @JvmSynthetic
+    suspend fun addSlack(properties: JSONObject): ApiResponse = sdkCall {
+        channelOperation(SSConstants.APPEND, SSConstants.SLACK, properties)
+    }
+
+    fun addSlack(properties: JSONObject, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { addSlack(properties) }
+
+    @JvmSynthetic
+    suspend fun removeSlack(properties: JSONObject): ApiResponse = sdkCall {
+        channelOperation(SSConstants.REMOVE, SSConstants.SLACK, properties)
+    }
+
+    fun removeSlack(properties: JSONObject, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { removeSlack(properties) }
+
+    @JvmSynthetic
+    suspend fun addMSTeams(properties: JSONObject): ApiResponse = sdkCall {
+        channelOperation(SSConstants.APPEND, SSConstants.MS_TEAMS, properties)
+    }
+
+    fun addMSTeams(properties: JSONObject, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { addMSTeams(properties) }
+
+    @JvmSynthetic
+    suspend fun removeMSTeams(properties: JSONObject): ApiResponse = sdkCall {
+        channelOperation(SSConstants.REMOVE, SSConstants.MS_TEAMS, properties)
+    }
+
+    fun removeMSTeams(properties: JSONObject, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { removeMSTeams(properties) }
 
     /**
-     * Used to increment/decrement user properties whose values are numbers. To decrement use -ve values.
-     * Keys with $ and ss_ will be removed.
+     * Adds an FCM token to the signed-in user's Android push channel (`$append`). Only sends the request, every time
+     * it's called. This device's own token is registered by the SDK itself (on initialize and FCM's onNewToken), and
+     * that's the token identify, changeTenant and logout use; this method doesn't change it.
      */
-    @WorkerThread
-    fun increment(key: String, value: Number): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.ADD,
-            properties = JSONObject().apply {
-                put(key, value)
-            }
-        )
-    }
-
-    fun incrementAsync(key: String, value: Number, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = increment(key, value)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute increment", exception = e))
-            }
+    @JvmSynthetic
+    suspend fun addFcmPush(token: String): ApiResponse = sdkCall {
+        if (token.isBlank()) {
+            return@sdkCall ApiResponse(status = ResponseStatus.ERROR, errorType = ErrorType.VALIDATION_ERROR, message = "FCM token is missing")
         }
-    }
-
-    /**
-     * Used to increment/decrement user properties whose values are numbers. To decrement use -ve values.
-     * Keys with $ and ss_ will be removed.
-     */
-    @WorkerThread
-    fun increment(properties: Map<String, Number>): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.ADD,
-            properties = JSONObject().apply {
-                properties.forEach { (key, value) ->
-                    put(key, value)
-                }
-            }
-        )
-    }
-
-    fun incrementAsync(properties: Map<String, Number>, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = increment(properties)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute increment", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun append(key: String, value: Any): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.APPEND,
-            properties = JSONObject().apply {
-                put(key, value)
-            }
-        )
-    }
-
-    fun appendAsync(key: String, value: Any, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = append(key, value)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute append", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun append(properties: JSONObject): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.APPEND,
-            properties = properties
-        )
-    }
-
-    fun appendAsync(properties: JSONObject, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = append(properties)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute append", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun remove(key: String, value: Any): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.REMOVE,
-            properties = JSONObject().apply {
-                put(key, value)
-            }
-        )
-    }
-
-    fun removeAsync(key: String, value: Any, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = remove(key, value)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute remove", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun remove(properties: JSONObject): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.REMOVE,
-            properties = properties
-        )
-    }
-
-    fun removeAsync(properties: JSONObject, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = remove(properties)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute remove", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun addEmail(email: String): ApiResponse {
-        if (!email.isValidEmail()) {
-            return ApiResponse(
-                status = ResponseStatus.ERROR, message = "Email is not valid : $email"
-            )
-        }
-        return SSInternal.trackOperator(
-            operator = SSConstants.APPEND,
-            properties = JSONObject().apply {
-                put(SSConstants.EMAIL, email)
-            },
-            ignoreFilter = true
-        )
-    }
-
-    fun addEmailAsync(email: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = addEmail(email)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute addEmail", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun removeEmail(email: String): ApiResponse {
-        if (!email.isValidEmail()) {
-            return ApiResponse(
-                status = ResponseStatus.ERROR, message = "Email is not valid : $email"
-            )
-        }
-        return SSInternal.trackOperator(
-            operator = SSConstants.REMOVE,
-            properties = JSONObject().apply {
-                put(SSConstants.EMAIL, email)
-            },
-            ignoreFilter = true
-        )
-    }
-
-    fun removeEmailAsync(email: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = removeEmail(email)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute removeEmail", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun addSms(mobile: String): ApiResponse {
-        if (!isMobileNumberValid(mobile)) {
-            return ApiResponse(
-                status = ResponseStatus.ERROR,
-                message = "Mobile number is not valid : $mobile"
-            )
-        }
-        return SSInternal.trackOperator(
-            operator = SSConstants.APPEND,
-            properties = JSONObject().apply {
-                put(SSConstants.SMS, mobile)
-            },
-            ignoreFilter = true
-        )
-    }
-
-    fun addSmsAsync(mobile: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = addSms(mobile)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute addSms", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun removeSms(mobile: String): ApiResponse {
-        if (!isMobileNumberValid(mobile)) {
-            return ApiResponse(
-                status = ResponseStatus.ERROR,
-                message = "Mobile number is not valid : $mobile"
-            )
-        }
-        return SSInternal.trackOperator(
-            operator = SSConstants.REMOVE,
-            properties = JSONObject().apply {
-                put(SSConstants.SMS, mobile)
-            },
-            ignoreFilter = true
-        )
-    }
-
-    fun removeSmsAsync(mobile: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = removeSms(mobile)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute removeSms", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun addWhatsapp(mobile: String): ApiResponse {
-        if (!isMobileNumberValid(mobile)) {
-            return ApiResponse(
-                status = ResponseStatus.ERROR,
-                message = "Mobile number is not valid : $mobile"
-            )
-        }
-        return SSInternal.trackOperator(
-            operator = SSConstants.APPEND,
-            properties = JSONObject().apply {
-                put(SSConstants.WHATS_APP, mobile)
-            },
-            ignoreFilter = true
-        )
-    }
-
-    fun addWhatsappAsync(mobile: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = addWhatsapp(mobile)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute addWhatsapp", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun removeWhatsapp(mobile: String): ApiResponse {
-        if (!isMobileNumberValid(mobile)) {
-            return ApiResponse(
-                status = ResponseStatus.ERROR,
-                message = "Mobile number is not valid : $mobile"
-            )
-        }
-        return SSInternal.trackOperator(
-            operator = SSConstants.REMOVE,
-            properties = JSONObject().apply {
-                put(SSConstants.WHATS_APP, mobile)
-            },
-            ignoreFilter = true
-        )
-    }
-
-    fun removeWhatsappAsync(mobile: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = removeWhatsapp(mobile)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute removeWhatsapp", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun addSlack(properties: JSONObject): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.APPEND,
-            properties = JSONObject().apply {
-                put(SSConstants.SLACK, properties)
-            },
-            ignoreFilter = true
-        )
-    }
-
-    fun addSlackAsync(properties: JSONObject, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = addSlack(properties)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute addSlack", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun removeSlack(properties: JSONObject): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.REMOVE,
-            properties = JSONObject().apply {
-                put(SSConstants.SLACK, properties)
-            },
-            ignoreFilter = true
-        )
-    }
-
-    fun removeSlackAsync(properties: JSONObject, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = removeSlack(properties)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute removeSlack", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun addMSTeams(properties: JSONObject): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.APPEND,
-            properties = JSONObject().apply {
-                put(SSConstants.MS_TEAMS, properties)
-            },
-            ignoreFilter = true
-        )
-    }
-
-    fun addMSTeamsAsync(properties: JSONObject, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = addMSTeams(properties)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute addMSTeams", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun removeMSTeams(properties: JSONObject): ApiResponse {
-        return SSInternal.trackOperator(
-            operator = SSConstants.REMOVE,
-            properties = JSONObject().apply {
-                put(SSConstants.MS_TEAMS, properties)
-            },
-            ignoreFilter = true
-        )
-    }
-
-    fun removeMSTeamsAsync(properties: JSONObject, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = removeMSTeams(properties)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute removeMSTeamsAsync", exception = e))
-            }
-        }
-    }
-
-    @WorkerThread
-    fun addFcmPush(token: String): ApiResponse {
-        val oldToken = SDKPref.fcmToken
-        if (oldToken == token) {
-            return ApiResponse(status = ResponseStatus.SUCCESS, statusCode = 200, message = "FCM token is already sync")
-        }
-        SDKPref.fcmToken = token
-        SDKPref.fcmTokenSyncedToServer = false
-
-        val actionStatus = SSInternal.trackOperator(
+        SSInternal.trackOperator(
             operator = SSConstants.APPEND,
             properties = SSInternal.getFcmPushProperties(token),
             ignoreFilter = true
         )
-        if (actionStatus.isSuccess()) {
-            SDKPref.fcmTokenSyncedToServer = true
-        }
-        return actionStatus
     }
 
-    fun addFcmPushAsync(token: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = addFcmPush(token)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute setAndroidFcmPushAsync", exception = e))
-            }
-        }
-    }
+    fun addFcmPush(token: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { addFcmPush(token) }
 
-    @WorkerThread
-    fun removeFcmPush(token: String): ApiResponse {
-        val actionStatus = SSInternal.trackOperator(
+    /**
+     * Removes an FCM token from the signed-in user's Android push channel (`$remove`). Only sends the request: the
+     * device token the SDK registered stays as it is. To unsubscribe this device on logout, use `reset(true)`.
+     */
+    @JvmSynthetic
+    suspend fun removeFcmPush(token: String): ApiResponse = sdkCall {
+        SSInternal.trackOperator(
             operator = SSConstants.REMOVE,
             properties = SSInternal.getFcmPushProperties(token),
             ignoreFilter = true
         )
-        if (actionStatus.isSuccess() && SDKPref.fcmToken == token) {
-            SDKPref.fcmToken = null
-            SDKPref.fcmTokenSyncedToServer = false
-        }
-        return actionStatus
     }
 
-    fun removeFcmPushAsync(token: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = removeFcmPush(token)
-                SSInternal.context.runOnUIThread {
-                    actionStatusCallback?.onComplete(actionStatus)
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute removeFcmPush", exception = e))
-            }
-        }
+    fun removeFcmPush(token: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { removeFcmPush(token) }
+
+    // endregion
+
+    private fun channelOperation(operator: String, channel: String, value: Any): ApiResponse =
+        SSInternal.trackOperator(operator = operator, properties = JSONObject().put(channel, value), ignoreFilter = true)
+
+    private fun invalid(message: String) = ApiResponse(status = ResponseStatus.ERROR, errorType = ErrorType.VALIDATION_ERROR, message = message)
+
+    private companion object {
+        // The same messages as the web and Swift SDKs; the value itself isn't repeated.
+        const val INVALID_EMAIL = "provided email is invalid"
+        const val INVALID_MOBILE = "provided mobile number is invalid, must be as per E.164 standard"
     }
 }

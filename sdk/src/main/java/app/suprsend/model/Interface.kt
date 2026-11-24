@@ -15,6 +15,15 @@ data class ApiResponse(
         return status == ResponseStatus.SUCCESS
     }
 
+    companion object {
+        /** An unexpected exception, reported as an error response instead of being thrown. */
+        internal fun failure(e: Exception) = ApiResponse(
+            status = ResponseStatus.ERROR,
+            errorType = ErrorType.UNKNOWN_ERROR,
+            exception = e,
+            message = e.message ?: e.javaClass.simpleName
+        )
+    }
 }
 
 fun ApiResponse.toResponse(): Response<JSONObject> {

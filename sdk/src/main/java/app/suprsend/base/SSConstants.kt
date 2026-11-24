@@ -5,12 +5,6 @@ internal object SSConstants {
     const val DEFAULT_BASE_API_URL = "https://hub.suprsend.com"
     const val DEFAULT_STAGING_BASE_API_URL = "https://collector-staging.suprsend.workers.dev"
 
-    const val DEFAULT_INBOX_BASE_API_URL = "https://inboxs.live"
-    const val DEFAULT_INBOX_STAGING_BASE_API_URL = "https://inbox-staging.inboxs.workers.dev"
-
-    const val DEFAULT_INBOX_SOCKET_API_URL = "https://betainbox.suprsend.com"
-    const val DEFAULT_INBOX_STAGING_SOCKET_API_URL = "https://staging-inbox-api.suprsend.com"
-
     const val IMAGE_KIT_BASE_PATH = "https://ik.imagekit.io/l0quatz6utm"
 
     const val NOTIFICATION_PAYLOAD = "supr_send_n_pl"
@@ -20,7 +14,6 @@ internal object SSConstants {
     const val PERIODIC_FLUSH_EVENT_IN_SEC = 60
 
     const val TAG_SUPRSEND = "suprsend"
-    const val TAG_SUPRSEND_INBOX = "suprsend_inbox"
     const val USER_TOKEN = "user_token"
     const val EVENT = "event"
     const val DISTINCT_ID = "distinct_id"
@@ -78,19 +71,20 @@ internal object SSConstants {
     const val PREFERRED_LANGUAGE = "\$preferred_language"
     const val TIME_ZONE = "\$timezone"
 
-    const val MAX_REFRESH_TOKEN_RETRY = 3
+    // Like the web and Swift SDKs: the user token is refreshed when it expires within this window.
+    const val USER_TOKEN_REFRESH_BEFORE_MS = 30_000L
 
 
     // Config Helper Keys
     const val CONFIG_HOST = "host"
     const val CONFIG_PUBLIC_KEY = "public_key"
     const val CONFIG_DISTINCT_ID = "distinct_id"
-
-    // As soon as user call identify his distinct id is stored in distinct_id_try distinct id since this identify can fail due to network error
-    // In trackEvent we will retry with distinct_id_try value to recover from error
-    const val CONFIG_DISTINCT_ID_TRY = "distinct_id_try"
+    // The last user identified on the server. Kept after logout, like the web SDK's ss_distinct_id, so the same user
+    // logging in again needs no $identify call.
+    const val CONFIG_IDENTIFIED_DISTINCT_ID = "identified_distinct_id"
     const val CONFIG_FCM_PUSH_TOKEN = "fcm_push_token"
-    const val CONFIG_FCM_TOKEN_SYNC_STATUS = "fcm_push_token_sync_status"
+    // "<token>::<distinctId>::<tenantId>" of the last push token sent successfully (the web SDK keeps a hash of the same).
+    const val CONFIG_FCM_TOKEN_SYNCED_KEY = "fcm_push_token_synced_key"
 
     const val CONFIG_DEVICE_ID = "device_id"
     const val CONFIG_NOTIFICATION_GROUP_SHOWN = "notification_group_shown_%s"

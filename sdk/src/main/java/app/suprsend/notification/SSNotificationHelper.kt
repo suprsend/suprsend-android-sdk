@@ -21,7 +21,8 @@ import app.suprsend.base.LocalStorage
 import app.suprsend.base.NetworkInfo
 import app.suprsend.base.SSConstants
 import app.suprsend.base.UrlUtils
-import app.suprsend.base.appExecutorService
+import app.suprsend.base.launchOnSdk
+import app.suprsend.base.notificationExecutor
 import app.suprsend.log.Logger
 import app.suprsend.utils.mapToEnum
 import app.suprsend.utils.safeBoolean
@@ -31,19 +32,43 @@ import app.suprsend.utils.safeString
 import app.suprsend.utils.toKotlinJsonObject
 import com.google.firebase.messaging.RemoteMessage
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicInteger
 
 object SSNotificationHelper {
+
+    private const val BIG_PICTURE_MAX_DIMENSION = 1440
+    private const val LARGE_ICON_MAX_DIMENSION = 256
+
+    // PendingIntents to the same component with the same request code share extras (FLAG_UPDATE_CURRENT), so every
+    // one gets its own code. Seeded from the clock so codes don't repeat those of notifications from a previous process.
+    private val requestCodes = AtomicInteger((System.currentTimeMillis() and 0x7FFFFFFF).toInt())
+
+    private fun nextRequestCode(): Int = requestCodes.incrementAndGet()
+
+    /**
+     * Push work runs on a background thread, where an uncaught throwable kills the host app. Only SuprSend payloads
+     * are parsed here. Logging is guarded too, since it calls the app's LoggerCallback.
+     */
+    private inline fun runGuarded(name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            runCatching { Logger.e("notification", name, t) }
+        }
+    }
 
     fun showSSNotification(context: Context, notificationPayloadJson: String?,pushData: Map<String, String>? = null) {
         try {
             if (notificationPayloadJson.isNullOrBlank())
                 return
-            appExecutorService.execute {
-                showRawNotification(
-                    context = context.applicationContext,
-                    rawNotification = notificationPayloadJson.getRawNotification(),
-                    pushData = pushData
-                )
+            notificationExecutor.execute {
+                runGuarded("showSSNotification") {
+                    showRawNotification(
+                        context = context.applicationContext,
+                        rawNotification = notificationPayloadJson.getRawNotification(),
+                        pushData = pushData
+                    )
+                }
             }
         } catch (e: Exception) {
             Logger.e("notification", "Message data payload exception ", e)
@@ -54,15 +79,17 @@ object SSNotificationHelper {
         try {
             SuprSend.initialize(context = context)
             Logger.i("notification", "showFCMNotification")
-            appExecutorService.execute {
-                Logger.i("notification", "Message Id : ${remoteMessage.messageId}")
-                if (remoteMessage.isSuprSendRemoteMessage()) {
-                    showRawNotification(
-                        context = context.applicationContext,
-                        rawNotification = remoteMessage.getRawNotification(),
-                        pushVendor = SSConstants.PUSH_VENDOR_FCM,
-                        pushData = remoteMessage.getCustomPushData()
-                    )
+            notificationExecutor.execute {
+                runGuarded("showFCMNotification") {
+                    Logger.i("notification", "Message Id : ${remoteMessage.messageId}")
+                    if (remoteMessage.isSuprSendRemoteMessage()) {
+                        showRawNotification(
+                            context = context.applicationContext,
+                            rawNotification = remoteMessage.getRawNotification(),
+                            pushVendor = SSConstants.PUSH_VENDOR_FCM,
+                            pushData = remoteMessage.getCustomPushData()
+                        )
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -77,7 +104,7 @@ object SSNotificationHelper {
         pushData: Map<String, String>? = null
     ) {
         try {
-            Logger.i("notification", "showRawNotification $rawNotification")
+            Logger.v("notification", "showRawNotification $rawNotification")
 
             //Local flag to avoid duplicate notifications
             val showNotificationId = String.format(SSConstants.CONFIG_NOTIFICATION_GROUP_SHOWN, rawNotification.notificationGroupId)
@@ -100,23 +127,22 @@ object SSNotificationHelper {
                 Logger.e("notification", "User has disabled the channel ${rawNotification.channelId}")
             }
 
-            // Notification Delivered
-            // Using instance since we have to schedule it on sdk thread
-            SuprSend.getInstance().trackEventAsync(
-                eventName = SSConstants.S_EVENT_NOTIFICATION_DELIVERED,
-                properties = JSONObject().apply {
-                    put("id", rawNotification.id)
-                    if (pushVendor != null) {
-                        put(SSConstants.PUSH_VENDOR, pushVendor)
-                        put(SSConstants.ID_PROVIDER, pushVendor)
-                    }
-                    put("are_notifications_enabled", areNotificationsEnabled)
-                    put("has_channel_support", Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                    put("channel_id", rawNotification.channelId)
-                    put("is_channel_enabled", isChannelEnabled)
-                    put("is_silent_push", rawNotification.silentPush)
+            // Notification Delivered (in the background, queued offline if needed)
+            val deliveredProperties = JSONObject().apply {
+                put("id", rawNotification.id)
+                if (pushVendor != null) {
+                    put(SSConstants.PUSH_VENDOR, pushVendor)
+                    put(SSConstants.ID_PROVIDER, pushVendor)
                 }
-            )
+                put("are_notifications_enabled", areNotificationsEnabled)
+                put("has_channel_support", Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                put("channel_id", rawNotification.channelId)
+                put("is_channel_enabled", isChannelEnabled)
+                put("is_silent_push", rawNotification.silentPush)
+            }
+            launchOnSdk("notificationDelivered") {
+                SuprSend.getInstance().track(SSConstants.S_EVENT_NOTIFICATION_DELIVERED, deliveredProperties)
+            }
 
             if (rawNotification.silentPush) {
                 Logger.i("notification", "This is silent push ignored ui rendering")
@@ -201,7 +227,7 @@ object SSNotificationHelper {
     ) {
 
         try {
-            notificationVo.actions?.forEachIndexed { index, notificationActionVo ->
+            notificationVo.actions?.forEach { notificationActionVo ->
 
                 val actionIcon = context.getDrawableIdFromName(notificationActionVo.iconDrawableName) ?: 0
 
@@ -214,7 +240,7 @@ object SSNotificationHelper {
                     notificationActionVo.title,
                     PendingIntent.getActivity(
                         context,
-                        (System.currentTimeMillis() + index).toInt(),
+                        nextRequestCode(),
                         actionIntent,
                         getPendingIntentFlag()
                     )
@@ -269,7 +295,8 @@ object SSNotificationHelper {
                                             largeIconUrl,
                                             200,
                                             UrlUtils.calculateQuality(NetworkInfo.getNetworkType())
-                                        )
+                                        ),
+                                    LARGE_ICON_MAX_DIMENSION
                                 )
                         )
             }
@@ -324,7 +351,7 @@ object SSNotificationHelper {
         // Set the handler in the event that the notification is dismissed.
         val notificationDeleteIntent = SSNotificationDismissBroadcastReceiver.notificationDismissIntent(context, NotificationDismissVo(notificationId = notificationVo.id))
         notificationDeleteIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        val notificationDeletePI = PendingIntent.getBroadcast(context, System.currentTimeMillis().toInt(), notificationDeleteIntent, getPendingIntentFlag())
+        val notificationDeletePI = PendingIntent.getBroadcast(context, nextRequestCode(), notificationDeleteIntent, getPendingIntentFlag())
         notificationBuilder.setDeleteIntent(notificationDeletePI)
 
         // The category of the notification which allows android to prioritize the notification as required.
@@ -363,7 +390,7 @@ object SSNotificationHelper {
             val notificationActionVo = notificationVo.getNotificationBodyActionVo()
             val contentIntent = NotificationRedirectionActivity.getIntent(context, notificationActionVo, pushData)
             contentIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            val contentPI = PendingIntent.getActivity(context, System.currentTimeMillis().toInt(), contentIntent, getPendingIntentFlag())
+            val contentPI = PendingIntent.getActivity(context, nextRequestCode(), contentIntent, getPendingIntentFlag())
             notificationBuilder.setContentIntent(contentPI)
         } catch (e: Exception) {
             Logger.e("notification", "setBasicVo", e)
@@ -466,7 +493,8 @@ object SSNotificationHelper {
                                     bigPictureUrl,
                                     DeviceInfo.getDeviceWidthPixel(),
                                     UrlUtils.calculateQuality(NetworkInfo.getNetworkType())
-                                )
+                                ),
+                            BIG_PICTURE_MAX_DIMENSION
                         )
                 )
         }
@@ -481,7 +509,8 @@ object SSNotificationHelper {
                                     largeIconUrl,
                                     200,
                                     UrlUtils.calculateQuality(NetworkInfo.getNetworkType())
-                                )
+                                ),
+                            LARGE_ICON_MAX_DIMENSION
                         )
                 )
         }
@@ -566,7 +595,7 @@ private fun String?.getRawNotification(): RawNotification {
     val notificationPayloadJO = toKotlinJsonObject()
 
     if (BuildConfig.DEBUG) {
-        Logger.i("notification", "Payload : $this")
+        Logger.v("notification", "Payload : $this")
     }
 
     val id = notificationPayloadJO.safeString("id") ?: ""

@@ -3,9 +3,11 @@ package app.suprsend.android
 import android.content.Context
 import android.util.Log
 import androidx.annotation.WorkerThread
-import app.suprsend.RefreshUserTokenCallback
+import app.suprsend.RefreshUserToken
 import app.suprsend.SuprSend
 import app.suprsend.model.ApiResponse
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -33,35 +35,36 @@ object SuprSendTokenService {
     }
 
     /**
-     * With [enableUserToken], fetches a token, identifies with it, and registers a callback the SDK uses to refresh
-     * it. If the token can't be fetched it falls back to the distinct id alone, like the Swift example.
+     * With [enableUserToken], fetches a token and identifies with it and a callback the SDK uses to refresh it. If the
+     * token can't be fetched it falls back to the distinct id alone, like the Swift example. Identifying without a
+     * callback clears any earlier one. Safe to call from the main thread.
      */
-    @WorkerThread
-    fun identify(context: Context, distinctId: String, tenantId: String?, enableUserToken: Boolean): ApiResponse {
+    suspend fun identify(context: Context, distinctId: String, tenantId: String?, enableUserToken: Boolean): ApiResponse {
         val suprSend = SuprSend.getInstance()
         if (!enableUserToken) {
-            SuprSend.setRefreshUserToken(null)
-            return suprSend.identify(distinctId = distinctId, tenantId = tenantId)
+            return suprSend.identify(distinctId, SuprSend.IdentifyOptions(tenantId = tenantId))
         }
 
-        val refreshUserToken = object : RefreshUserTokenCallback {
-            override fun getToken(distinctId: String): String = try {
+        val refreshUserToken: RefreshUserToken = { _, _ ->
+            try {
                 // The tenant may have been switched since sign-in.
-                fetchToken(distinctId, ExampleStorage.tenantId(context) ?: tenantId)
+                withContext(Dispatchers.IO) { fetchToken(distinctId, ExampleStorage.tenantId(context) ?: tenantId) }
             } catch (e: Exception) {
                 Log.e(SuprSendConstants.TAG, "Failed to refresh SuprSend user token", e)
-                ""
+                null
             }
         }
 
-        return try {
-            val token = fetchToken(distinctId, tenantId)
-            suprSend.identify(distinctId = distinctId, userToken = token, tenantId = tenantId, refreshUserToken = refreshUserToken)
+        val token = try {
+            withContext(Dispatchers.IO) { fetchToken(distinctId, tenantId) }
         } catch (e: Exception) {
             Log.e(SuprSendConstants.TAG, "Failed to fetch SuprSend user token", e)
-            SuprSend.setRefreshUserToken(null)
-            suprSend.identify(distinctId = distinctId, tenantId = tenantId)
+            return suprSend.identify(distinctId, SuprSend.IdentifyOptions(tenantId = tenantId))
         }
+        return suprSend.identify(
+            distinctId,
+            SuprSend.IdentifyOptions(userToken = token, tenantId = tenantId, refreshUserToken = refreshUserToken)
+        )
     }
 
     private fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")

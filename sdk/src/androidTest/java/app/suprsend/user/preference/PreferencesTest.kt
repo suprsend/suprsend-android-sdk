@@ -25,7 +25,7 @@ class PreferencesTest : BaseTest() {
     private val preferenceUrl = "$host/v1/user/U1/preference/"
 
     @Before
-    fun setup() {
+    fun setup() = runBlocking<Unit> {
         UserPreferenceRemote.networkClient = networkClient
         SSInternal.networkClient = networkClient
 

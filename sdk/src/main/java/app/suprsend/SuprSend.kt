@@ -1,23 +1,24 @@
 package app.suprsend
 
 import android.content.Context
-import androidx.annotation.WorkerThread
-import app.suprsend.SSInternal.suprSendData
-import app.suprsend.base.ActionStatusCallback
+import app.suprsend.base.Cancellable
+import app.suprsend.base.ResponseCallback
 import app.suprsend.base.SSConstants
-import app.suprsend.base.sdkExecutorService
+import app.suprsend.base.launchOnSdk
+import app.suprsend.base.sdkCall
+import app.suprsend.base.sdkCallWithCallback
 import app.suprsend.event.EventFlushHandler
 import app.suprsend.log.LogLevel
 import app.suprsend.log.Logger
 import app.suprsend.log.LoggerCallback
 import app.suprsend.model.ApiResponse
+import app.suprsend.model.ErrorType
 import app.suprsend.model.ResponseStatus
 import app.suprsend.notification.NotificationActionType
 import app.suprsend.notification.NotificationActionVo
 import app.suprsend.user.User
 import app.suprsend.user.preference.Preferences
 import app.suprsend.utils.ClientUserAgentBuilder
-import app.suprsend.utils.runOnUIThread
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import org.json.JSONObject
@@ -29,30 +30,41 @@ class SuprSend private constructor() {
 
     val user = User(emitter)
 
-    @WorkerThread
-    fun identify(distinctId: String, userToken: String? = null, tenantId: String? = null, refreshUserToken: RefreshUserTokenCallback? = null): ApiResponse {
-        if (userToken != null)
-            suprSendData.userToken = userToken
-        if (tenantId != null)
-            suprSendData.tenantId = tenantId
-        return SSInternal.identity( // identify
-            distinctId = distinctId,
-            refreshUserToken = refreshUserToken
-        )
+    /**
+     * Optional arguments for [identify], like the web and Swift SDKs' `userToken` and `AuthenticateOptions`.
+     * [refreshUserToken] gets a new token when [userToken] is about to expire; Java apps pass a
+     * [RefreshUserTokenCallback] with the second constructor instead.
+     */
+    data class IdentifyOptions @JvmOverloads constructor(
+        val userToken: String? = null,
+        val tenantId: String? = null,
+        val refreshUserToken: RefreshUserToken? = null
+    ) {
+        /** For Java: [refreshUserTokenCallback] gets a new token when [userToken] is about to expire. */
+        constructor(userToken: String?, tenantId: String?, refreshUserTokenCallback: RefreshUserTokenCallback) :
+            this(userToken, tenantId, refreshUserTokenCallback.asRefreshUserToken())
     }
 
-    fun identityAsync(distinctId: String, userToken: String? = null, tenantId: String? = null, refreshUserToken: RefreshUserTokenCallback? = null, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = identify(distinctId, userToken, tenantId, refreshUserToken)
-                actionStatusCallback?.let {
-                    SSInternal.context.runOnUIThread { it.onComplete(actionStatus) }
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute identityAsync", exception = e))
-            }
-        }
+    /**
+     * Identifies the user, like identify in the web and Swift SDKs. Safe to call from the main thread; the request runs
+     * on a background thread. The user is set before `$identify` is sent, so calls made meanwhile go out for this user;
+     * if `$identify` fails, the session is reset and the app calls identify again.
+     *
+     * Identifying the signed-in user again sends nothing: a different [IdentifyOptions.userToken] replaces the token
+     * (leaving it out clears it), and a passed [IdentifyOptions.refreshUserToken] replaces the callback. A new session
+     * always replaces the callback, so a later user never gets the last one. Another user needs [reset] first.
+     *
+     * Call [initialize] first: before it, identify returns a `VALIDATION_ERROR` and changes nothing.
+     */
+    @JvmSynthetic
+    suspend fun identify(distinctId: String, options: IdentifyOptions? = null): ApiResponse = sdkCall {
+        SSInternal.identity(distinctId, options)
     }
+
+    /** Callback form of [identify]; the callback runs on the main thread. */
+    @JvmOverloads
+    fun identify(distinctId: String, options: IdentifyOptions? = null, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { identify(distinctId, options) }
 
     fun isIdentified(checkUserToken: Boolean? = null): Boolean {
         return if (checkUserToken == true) {
@@ -66,77 +78,61 @@ class SuprSend private constructor() {
         return SSInternal.suprSendData.distinctId
     }
 
-    @WorkerThread
-    fun track(eventName: String): ApiResponse {
-        return SSInternal.trackEvent(
-            eventName = eventName
-        )
-    }
+    /**
+     * Optional arguments for [track], like the web SDK's track options. [tenantId] attributes this one event to a
+     * tenant; the active tenant (from identify or changeTenant) doesn't change.
+     */
+    data class TrackOptions @JvmOverloads constructor(
+        val tenantId: String? = null
+    )
 
-    fun trackEventAsync(eventName: String, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = track(eventName)
-                actionStatusCallback?.let {
-                    SSInternal.context.runOnUIThread {
-                        it.onComplete(actionStatus)
-                    }
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute identityAsync", exception = e))
-            }
+    /**
+     * Tracks an event. Safe to call from the main thread; the request runs on a background thread. A blank [eventName]
+     * returns a validation error and sends nothing, like the web SDK.
+     */
+    @JvmSynthetic
+    suspend fun track(eventName: String, properties: JSONObject? = null, options: TrackOptions? = null): ApiResponse = sdkCall {
+        if (eventName.isBlank()) {
+            return@sdkCall ApiResponse(status = ResponseStatus.ERROR, errorType = ErrorType.VALIDATION_ERROR, message = "event name is missing")
         }
+        SSInternal.trackEvent(eventName = eventName, properties = properties ?: JSONObject(), tenantId = options?.tenantId)
     }
 
-    @WorkerThread
-    fun track(eventName: String, properties: JSONObject): ApiResponse {
-        return SSInternal.trackEvent(
-            eventName = eventName,
-            properties = properties
-        )
-    }
+    // Callback forms of track; the callback runs on the main thread. Explicit overloads (not @JvmOverloads) so existing
+    // calls with the callback as the second or third argument keep compiling in Kotlin and Java.
+    fun track(eventName: String, callback: ResponseCallback<ApiResponse>): Cancellable =
+        track(eventName, null, null, callback)
 
-    fun trackEventAsync(eventName: String, properties: JSONObject, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                val actionStatus = track(eventName, properties)
-                actionStatusCallback?.let {
-                    SSInternal.context.runOnUIThread {
-                        it.onComplete(actionStatus)
-                    }
-                }
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute identityAsync", exception = e))
-            }
-        }
-    }
+    fun track(eventName: String, properties: JSONObject?, callback: ResponseCallback<ApiResponse>): Cancellable =
+        track(eventName, properties, null, callback)
 
-    @WorkerThread
-    fun reset(unSubscribeNotification: Boolean) {
+    fun track(eventName: String, properties: JSONObject?, options: TrackOptions?, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { track(eventName, properties, options) }
+
+    /**
+     * Logs the user out: optionally removes this device's push token from the user, then clears the user, token,
+     * tenant, preferences and queued preference updates. Always succeeds once local state is cleared.
+     * Calls already running are not waited for, so wait for this to finish before identifying the next user.
+     */
+    @JvmSynthetic
+    suspend fun reset(unSubscribeNotification: Boolean): ApiResponse = sdkCall {
         SSInternal.reset(unSubscribeNotification)
+        ApiResponse(status = ResponseStatus.SUCCESS)
     }
 
-    fun resetAsync(unSubscribeNotification: Boolean, actionStatusCallback: ActionStatusCallback? = null) {
-        sdkExecutorService.execute {
-            try {
-                reset(unSubscribeNotification)
-            } catch (e: Exception) {
-                actionStatusCallback?.onComplete(ApiResponse(status = ResponseStatus.ERROR, message = "Failed to execute identityAsync", exception = e))
-            }
-        }
-    }
+    /** Callback form of [reset]; the callback runs on the main thread. */
+    fun reset(unSubscribeNotification: Boolean, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { reset(unSubscribeNotification) }
 
     fun notificationClicked(notificationActionVo: NotificationActionVo, data: Map<String, String> = emptyMap()) {
         SSInternal.suprSendData.notificationCallbackListener?.onNotificationClicked(notificationActionVo, data)
-        trackEventAsync(
-            eventName = SSConstants.S_EVENT_NOTIFICATION_CLICKED,
-            properties = JSONObject().apply {
-                put("id", notificationActionVo.notificationId)
-                if (notificationActionVo.notificationActionType == NotificationActionType.BUTTON) {
-                    put("label_id", notificationActionVo.id)
-                }
+        val properties = JSONObject().apply {
+            put("id", notificationActionVo.notificationId)
+            if (notificationActionVo.notificationActionType == NotificationActionType.BUTTON) {
+                put("label_id", notificationActionVo.id)
             }
-        )
+        }
+        launchOnSdk("notificationClicked") { track(SSConstants.S_EVENT_NOTIFICATION_CLICKED, properties) }
     }
 
     fun setLogLevel(level: LogLevel) {
@@ -153,9 +149,12 @@ class SuprSend private constructor() {
             }
         }
 
+        /**
+         * Restores configuration from the last launch (public key, host). The user is not restored: as in the web and
+         * Swift SDKs, only [identify] sets the user, so apps call it on every launch.
+         */
         fun initCache(){
             SSInternal.suprSendData.publicApiKey = SDKPref.publicKey
-            SSInternal.suprSendData.distinctId = SDKPref.distinctId
             initHostFromCache()
         }
 
@@ -175,7 +174,7 @@ class SuprSend private constructor() {
         }
 
         private fun registerFCMToken() {
-            sdkExecutorService.execute {
+            launchOnSdk("fetchFCMToken") {
                 if (FirebaseApp.getApps(SSInternal.context).isNotEmpty()) {
                     FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                         if (!task.isSuccessful) {
@@ -184,7 +183,7 @@ class SuprSend private constructor() {
                         }
                         val token = task.result
                         if (!token.isNullOrBlank()) {
-                            getInstance().user.addFcmPushAsync(token)
+                            launchOnSdk("registerFCMToken") { SSInternal.registerDeviceFcmToken(token) }
                         }
                     }
                 }
@@ -221,20 +220,28 @@ class SuprSend private constructor() {
             SSInternal.suprSendData.clientUserAgentJson = ClientUserAgentBuilder.toJson(info).toString()
         }
 
-        fun setInboxBaseUrl(inboxBaseUrl: String) {
-            SSInternal.suprSendData.inboxBaseUrl = inboxBaseUrl
-        }
-
-        fun setRefreshUserToken(refreshUserToken: RefreshUserTokenCallback?) {
-            SSInternal.suprSendData.refreshUserToken = refreshUserToken
-        }
-
+        /** Switches the tenant used by later events and preference calls. Leaves the push token as it is. Null or blank clears it. */
         fun changeTenant(tenantId: String?) {
             if (tenantId.isNullOrBlank())
                 SSInternal.suprSendData.tenantId = null
             else
                 SSInternal.suprSendData.tenantId = tenantId
         }
+
+        /**
+         * Switches the tenant and handles this device's push token as [pushTokenAction] asks, like the web and Swift SDKs:
+         * NONE leaves it on the current tenant, COPY also attaches it to the new tenant, MOVE detaches it from the current
+         * tenant and attaches it to the new one. If attaching fails, the previous tenant is restored (MOVE re-attaches the
+         * token to it) and the error is returned. Null or blank clears the tenant.
+         */
+        @JvmSynthetic
+        suspend fun changeTenant(tenantId: String?, pushTokenAction: PushTokenAction): ApiResponse = sdkCall {
+            SSInternal.changeTenant(tenantId, pushTokenAction)
+        }
+
+        /** Callback form of [changeTenant] with a [PushTokenAction]; the callback runs on the main thread. */
+        fun changeTenant(tenantId: String?, pushTokenAction: PushTokenAction, callback: ResponseCallback<ApiResponse>): Cancellable =
+            sdkCallWithCallback(callback) { changeTenant(tenantId, pushTokenAction) }
 
         fun setLogger(loggerCallback: LoggerCallback) {
             SSInternal.loggerCallback = loggerCallback

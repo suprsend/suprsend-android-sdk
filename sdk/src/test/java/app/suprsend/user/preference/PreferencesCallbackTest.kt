@@ -4,7 +4,7 @@ import android.os.Looper
 import app.suprsend.base.Cancellable
 import app.suprsend.base.ResponseCallback
 import app.suprsend.model.ErrorType
-import app.suprsend.user.preference.FakeNetworkClient.Companion.ok
+import app.suprsend.testing.FakeNetworkClient.Companion.ok
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

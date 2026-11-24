@@ -73,13 +73,15 @@ class PreferencesActivity : AppCompatActivity() {
     private fun load() {
         binding.loadingProgress.showIf(true)
         scope.launch {
-            val response = preferences.getPreferences()
+            // Opened straight after a restart (deep link, or restored by Android): the launch identify may still be running.
+            val ready = SuprSendSession.ready()
+            val response = if (ready.isSuccess()) preferences.getPreferences() else null
             binding.loadingProgress.showIf(false)
-            val body = response.body
+            val body = response?.body
             if (body != null) {
                 render(body)
             } else {
-                Log.e(SuprSendConstants.TAG, "[Preferences] load error: ${response.error?.message}")
+                Log.e(SuprSendConstants.TAG, "[Preferences] load error: ${response?.error?.message ?: ready.message}")
                 binding.failedText.showIf(true)
             }
         }

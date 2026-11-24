@@ -11,12 +11,13 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class SuprSendJWTOffTest : BaseTest() {
     private val networkClient = mockk<NetworkClient>()
 
     @Test
-    fun verifyNetworkErrorOnIdentityWithJWTOff() {
+    fun verifyNetworkErrorOnIdentityWithJWTOff() = runBlocking<Unit> {
         every { networkClient.httpCall(any()) } returns ApiResponse(ResponseStatus.ERROR)
         SuprSend.initialize(
             context = context,
@@ -32,7 +33,7 @@ class SuprSendJWTOffTest : BaseTest() {
     }
 
     @Test
-    fun verifyIdentityWithJWTOffSuccess() {
+    fun verifyIdentityWithJWTOffSuccess() = runBlocking<Unit> {
         every {
             networkClient.httpCall(
                 url = any(),

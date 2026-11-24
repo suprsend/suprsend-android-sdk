@@ -3,8 +3,8 @@ package app.suprsend.user.preference
 import app.suprsend.SSInternal
 import app.suprsend.model.ErrorType
 import app.suprsend.model.ResponseStatus
-import app.suprsend.user.preference.FakeNetworkClient.Companion.ok
-import app.suprsend.user.preference.FakeNetworkClient.Companion.status
+import app.suprsend.testing.FakeNetworkClient.Companion.ok
+import app.suprsend.testing.FakeNetworkClient.Companion.status
 import app.suprsend.user.preference.Fixtures.categoryJson
 import app.suprsend.user.preference.Fixtures.seedWith
 import app.suprsend.user.preference.PreferenceOptions.OPT_IN
@@ -136,30 +136,141 @@ class PreferencesUnitTest : PreferenceTestBase() {
     fun categoryDecodesDigestScheduleAndProperties() {
         val category = UserPreferenceParser.parseCategory(JSONObject(RICH_CATEGORY_JSON))
 
-        val digest = category.digestSchedule!!
+        val digest = category.digestScheduleOptions!!.single()
         assertEquals("weekly", digest.id)
         assertEquals(DigestFrequency.WEEKLY, digest.frequency)
+        assertEquals(1, digest.interval)
         assertEquals(listOf(WeekDay.MONDAY, WeekDay.FRIDAY), digest.weekdays?.value)
         assertEquals(listOf(WeekDay.MONDAY), digest.weekdays?.defaultValue)
         assertEquals(EditPolicy.EDITABLE, digest.time?.editPolicy)
         assertEquals(true, digest.isUserSelected)
 
         val properties = category.properties!!
-        assertEquals("region", properties.key)
-        assertEquals(PropertyValueType.STRING_CHOICE, properties.valueType)
-        assertEquals(PropertyValue.of("us"), properties.value)
-        assertEquals(PropertyValue.of("eu"), properties.defaultValue)
-        assertEquals(2, properties.choices?.size)
+        assertEquals(2, properties.size)
+        val region = properties[0]
+        assertEquals("region", region.key)
+        assertEquals(PropertyValueType.STRING_CHOICE, region.valueType)
+        assertEquals(PropertyValue.of("us"), region.value)
+        assertEquals(PropertyValue.of("eu"), region.defaultValue)
+        assertEquals(2, region.choices?.size)
+        val threshold = properties[1]
+        assertEquals("threshold", threshold.key)
+        assertEquals(PropertyValueType.STRING, threshold.valueType)
+        assertNull(threshold.value)
+        assertEquals(PropertyValue.of("100"), threshold.defaultValue)
+    }
+
+    @Test
+    fun returnScheduleOptions() {
+        val options = UserPreferenceParser.parseCategory(JSONObject(categoryWithOptions("return", returnOptions()))).digestScheduleOptions!!
+
+        assertEquals(listOf("immediately", "minutely", "daily"), options.map { it.id })
+        val (immediately, minutely, daily) = options
+        assertEquals(DigestFrequency.INSTANTLY, immediately.frequency)
+        assertNull("instantly has no interval", immediately.interval)
+        assertTrue(immediately.isDefault)
+        assertTrue(immediately.isUserSelected)
+        assertEquals(1, minutely.interval)
+        assertFalse(minutely.isUserSelected)
+        assertEquals(EditPolicy.LOCKED, daily.time?.editPolicy)
+        assertEquals("08:07", daily.time?.defaultValue)
+        assertNull("an unset value (\"\") is null", daily.time?.value)
+    }
+
+    @Test
+    fun scheduleOptionsIgnoreDigestScheduleKey() {
+        val options = UserPreferenceParser.parseCategory(JSONObject(AAAAAAAAA_CATEGORY_JSON)).digestScheduleOptions!!
+
+        assertEquals(2, options.size)
+        val (daily, weekdays) = options
+        assertEquals(DigestFrequency.DAILY, daily.frequency)
+        assertEquals(EditPolicy.EDITABLE, daily.time?.editPolicy)
+        assertEquals("01:00", daily.time?.defaultValue)
+        assertNull(daily.time?.value)
+        assertTrue(daily.isDefault)
+        assertFalse(daily.isUserSelected)
+        assertEquals(DigestFrequency.WEEKLY_MONDAY_TO_FRIDAY, weekdays.frequency)
+        assertEquals(EditPolicy.LOCKED, weekdays.weekdays?.editPolicy)
+        assertEquals(
+            listOf(WeekDay.MONDAY, WeekDay.TUESDAY, WeekDay.WEDNESDAY, WeekDay.THURSDAY, WeekDay.FRIDAY),
+            weekdays.weekdays?.defaultValue
+        )
+        assertNull(weekdays.weekdays?.value)
+    }
+
+    @Test
+    fun scheduleOptionsShapes() {
+        fun parse(options: String) = UserPreferenceParser.parseCategory(JSONObject(categoryWithOptions("return", options))).digestScheduleOptions
+
+        assertNull(parse("null"))
+        assertNull(parse("{}"))
+        assertEquals(emptyList<CategoryDigestSchedule>(), parse("""{"options": []}"""))
+        val bad = """{"id": "fortnightly", "label": "Fortnightly", "frequency": "fortnightly", "is_default": false, "is_user_selected": false}"""
+        val good = """{"id": "immediately", "label": "immediately", "frequency": "instantly", "is_default": true, "is_user_selected": true}"""
+        assertEquals("a malformed option is skipped", listOf("immediately"), parse("""{"options": [$bad, $good]}""")?.map { it.id })
+    }
+
+    @Test
+    fun digestUpdateReplyReplacesOptions() = runBlocking<Unit> {
+        respond { request ->
+            when {
+                request.isFetch -> ok(seedWith(categoryWithOptions("marketing", returnOptions(selected = "immediately"))))
+                request.method == "PATCH" -> ok(categoryWithOptions("marketing", returnOptions(selected = "minutely")))
+                else -> null
+            }
+        }
+        loadSeed()
+        assertEquals("immediately", selectedSchedule(category("marketing")))
+
+        val response = preferences.updateDigestScheduleInCategory("marketing", UpdateCategoryDigestSchedulePayload("minutely"))
+
+        assertTrue(response.isSuccess())
+        assertEquals("minutely", selectedSchedule(response.body))
+        assertEquals("minutely", selectedSchedule(category("marketing")))
+    }
+
+    private fun selectedSchedule(category: Category?) = category?.digestScheduleOptions?.single { it.isUserSelected }?.id
+
+    @Test
+    fun categoryPropertiesShapes() {
+        fun parse(properties: String) = UserPreferenceParser.parseCategory(
+            JSONObject("""{"name":"Return","category":"return","preference":"opt_in","is_editable":true,"properties":$properties}""")
+        ).properties
+
+        assertNull(parse("null"))
+        assertEquals(emptyList<CategoryProperties>(), parse("[]"))
+        val bad = THRESHOLD_JSON.replace("\"string\"", "\"something_new\"")
+        assertEquals(listOf("threshold"), parse("[$bad, $THRESHOLD_JSON]")?.map { it.key })
+        assertEquals("a malformed item is skipped, not the whole list", 1, parse("[$bad, $THRESHOLD_JSON]")?.size)
+    }
+
+    @Test
+    fun propertiesUpdateReplyIsMerged() = runBlocking<Unit> {
+        val saved = THRESHOLD_JSON.replace("\"value\": null", "\"value\": \"200\"")
+        respond { request ->
+            if (request.method == "PATCH") {
+                ok("""{"name":"Marketing","category":"marketing","preference":"opt_in","is_editable":true,"properties":[$saved]}""")
+            } else null
+        }
+        loadSeed()
+
+        val response = preferences.updatePropertiesInCategory(
+            "marketing", listOf(UpdateCategoryPropertyPayload("threshold", PropertyValue.of("200")))
+        )
+
+        assertTrue(response.isSuccess())
+        assertEquals(PropertyValue.of("200"), response.body?.properties?.single()?.value)
+        assertEquals(PropertyValue.of("200"), category("marketing")?.properties?.single()?.value)
     }
 
     @Test
     fun categoryToleratesUnexpectedDigestAndPropertyShapes() {
         val category = UserPreferenceParser.parseCategory(
-            JSONObject("""{"name":"Marketing","category":"marketing","preference":"opt_in","is_editable":true,"digest_schedule":[],"properties":"n/a"}""")
+            JSONObject("""{"name":"Marketing","category":"marketing","preference":"opt_in","is_editable":true,"digest_schedule_options":[],"properties":"n/a"}""")
         )
 
         assertEquals("marketing", category.category)
-        assertNull(category.digestSchedule)
+        assertNull(category.digestScheduleOptions)
         assertNull(category.properties)
     }
 
@@ -217,8 +328,8 @@ class PreferencesUnitTest : PreferenceTestBase() {
         assertEquals("Marketing v2", merged.name)
         assertEquals(OPT_OUT, merged.preference)
         assertFalse(merged.isEditable)
-        assertEquals("weekly", merged.digestSchedule?.id)
-        assertEquals("region", merged.properties?.key)
+        assertEquals("weekly", merged.digestScheduleOptions?.single()?.id)
+        assertEquals(listOf("region", "threshold"), merged.properties?.map { it.key })
         assertEquals(emptyList<CategoryChannel>(), merged.channels)
         assertEquals("the original is unchanged", "Marketing", local.name)
     }
@@ -255,6 +366,12 @@ class PreferencesUnitTest : PreferenceTestBase() {
     }
 
     private companion object {
+        /** The staging `return` category's property. */
+        const val THRESHOLD_JSON = """
+            {"key": "threshold", "label": "Threshold", "value_type": "string", "default_value": "100", "is_optional": false,
+             "edit_policy": "editable", "is_overridden": false, "value": null}
+        """
+
         const val RICH_CATEGORY_JSON = """
             {
               "name": "Marketing",
@@ -262,28 +379,71 @@ class PreferencesUnitTest : PreferenceTestBase() {
               "preference": "opt_in",
               "is_editable": true,
               "channels": [],
-              "digest_schedule": {
-                "id": "weekly",
-                "label": "Weekly",
-                "frequency": "weekly",
-                "interval": 1,
-                "weekdays": {"edit_policy": "editable", "default_value": ["mo"], "value": ["mo", "fr"]},
-                "time": {"edit_policy": "editable", "default_value": "09:00", "value": "10:30"},
-                "is_default": false,
-                "is_user_selected": true
+              "digest_schedule_options": {
+                "options": [
+                  {
+                    "id": "weekly",
+                    "label": "Weekly",
+                    "frequency": "weekly",
+                    "interval": 1,
+                    "weekdays": {"edit_policy": "editable", "default_value": ["mo"], "value": ["mo", "fr"]},
+                    "time": {"edit_policy": "editable", "default_value": "09:00", "value": "10:30"},
+                    "is_default": false,
+                    "is_user_selected": true
+                  }
+                ]
               },
-              "properties": {
-                "key": "region",
-                "value": "us",
-                "label": "Region",
-                "edit_policy": "editable",
-                "is_optional": false,
-                "is_overridden": true,
-                "value_type": "string_choice",
-                "default_value": "eu",
-                "choices": [{"label": "US", "value": "us"}, {"label": "EU", "value": "eu"}]
-              }
+              "properties": [
+                {
+                  "key": "region",
+                  "value": "us",
+                  "label": "Region",
+                  "edit_policy": "editable",
+                  "is_optional": false,
+                  "is_overridden": true,
+                  "value_type": "string_choice",
+                  "default_value": "eu",
+                  "choices": [{"label": "US", "value": "us"}, {"label": "EU", "value": "eu"}]
+                },
+                $THRESHOLD_JSON
+              ]
             }
+        """
+
+        /** Staging's `aaaaaaaaa` category: the plain `digest_schedule` key is ignored; options are read. */
+        const val AAAAAAAAA_CATEGORY_JSON = """
+            {
+              "name": "aaaaaaaaa", "category": "aaaaaaaaa", "preference": "opt_in", "is_editable": true,
+              "digest_schedule": {"id": "every-day-time-set-by-recipient-default-1-00-am",
+                "label": "Every day · time set by recipient (default: 1:00 AM)", "frequency": "daily", "interval": 1,
+                "time": "01:00", "is_default": true, "is_user_selected": false},
+              "digest_schedule_options": {"options": [
+                {"id": "every-day-time-set-by-recipient-default-1-00-am",
+                 "label": "Every day · time set by recipient (default: 1:00 AM)", "frequency": "daily", "interval": 1,
+                 "time": {"edit_policy": "editable", "default_value": "01:00", "value": ""}, "is_default": true,
+                 "is_user_selected": false},
+                {"id": "every-minute", "label": "Every minute", "frequency": "weekly_mo2fr", "interval": 1,
+                 "time": {"edit_policy": "locked", "default_value": "00:00", "value": ""},
+                 "weekdays": {"edit_policy": "locked", "default_value": ["mo", "tu", "we", "th", "fr"], "value": null},
+                 "is_default": false, "is_user_selected": false}
+              ]}
+            }
+        """
+
+        fun categoryWithOptions(slug: String, options: String) =
+            """{"name":"Return","category":"$slug","preference":"opt_in","is_editable":true,"channels":[],"digest_schedule_options":$options}"""
+
+        /** Staging's `return` options, with [selected] as the user's choice. */
+        fun returnOptions(selected: String = "immediately") = """
+            {"options": [
+              {"id": "immediately", "label": "immediately", "frequency": "instantly", "is_default": true,
+               "is_user_selected": ${selected == "immediately"}},
+              {"id": "minutely", "label": "Minutely", "frequency": "minutely", "interval": 1, "is_default": false,
+               "is_user_selected": ${selected == "minutely"}},
+              {"id": "daily", "label": "Daily", "frequency": "daily", "interval": 1,
+               "time": {"edit_policy": "locked", "default_value": "08:07", "value": ""}, "is_default": false,
+               "is_user_selected": ${selected == "daily"}}
+            ]}
         """
     }
 }

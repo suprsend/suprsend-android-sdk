@@ -6,7 +6,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.util.Locale
 
-/** org.json ⇄ preference models. A bad `digest_schedule`/`properties` becomes null instead of failing the response. */
+/** org.json ⇄ preference models. A bad digest schedule option or property is skipped instead of failing the response. */
 internal object UserPreferenceParser {
 
     fun parsePreferenceData(jo: JSONObject): PreferenceData = PreferenceData(
@@ -29,8 +29,11 @@ internal object UserPreferenceParser {
         preference = PreferenceOptions.fromWire(jo.optStringOrNull("preference")),
         isEditable = jo.optBooleanOrNull("is_editable") ?: false,
         channels = jo.optArray("channels")?.mapObjects { parseCategoryChannel(it) },
-        digestSchedule = lenient { jo.optObject("digest_schedule")?.let { parseDigestSchedule(it) } },
-        properties = lenient { jo.optObject("properties")?.let { parseProperties(it) } }
+        // The options, not `digest_schedule`: that key carries plain values ("time": "01:00") and only the active one.
+        digestScheduleOptions = jo.optObject("digest_schedule_options")?.optArray("options")
+            ?.mapObjectsNotNull { lenient { parseDigestSchedule(it) } },
+        // The server sends a list, one entry per property; a malformed entry is skipped so it can't hide the others.
+        properties = jo.optArray("properties")?.mapObjectsNotNull { lenient { parseProperties(it) } }
     )
 
     /** A category returned by an update, or null if a required field is missing, so a bad reply never blanks local data. */
@@ -118,7 +121,7 @@ internal object UserPreferenceParser {
         id = jo.getString("id"),
         label = jo.getString("label"),
         frequency = DigestFrequency.fromWire(jo.getString("frequency")) ?: throw JSONException("unknown frequency"),
-        interval = jo.getInt("interval"),
+        interval = jo.optIntOrNull("interval"), // the "instantly" schedule has none
         weekdays = jo.optObject("weekdays")?.let { field -> parseField(field) { weekDays(it as JSONArray) } },
         monthdays = jo.optObject("monthdays")?.let { field -> parseField(field) { monthDays(it as JSONArray) } },
         time = jo.optObject("time")?.let { field -> parseField(field) { it as String } },
@@ -130,7 +133,8 @@ internal object UserPreferenceParser {
     private fun <T> parseField(jo: JSONObject, read: (Any) -> T): DigestScheduleField<T> = DigestScheduleField(
         editPolicy = EditPolicy.fromWire(jo.optStringOrNull("edit_policy")),
         defaultValue = read(jo.get("default_value")),
-        value = if (jo.isNull("value")) null else read(jo.get("value"))
+        // The server sends "" for a value the user hasn't set.
+        value = if (jo.isNull("value") || jo.opt("value") == "") null else read(jo.get("value"))
     )
 
     private fun weekDays(ja: JSONArray): List<WeekDay> =
@@ -242,5 +246,8 @@ private fun JSONObject.optBooleanOrNull(key: String): Boolean? = when (val raw =
 
 private fun JSONObject.optIntOrNull(key: String): Int? = if (isNull(key)) null else (opt(key) as? Number)?.toInt()
 
-private fun <T : Any> JSONArray.mapObjects(mapper: (JSONObject) -> T): List<T> =
+private fun <T : Any> JSONArray.mapObjects(mapper: (JSONObject) -> T): List<T> = mapObjectsNotNull(mapper)
+
+/** Maps the array's objects, skipping non-objects and items [mapper] returns null for. */
+private fun <T : Any> JSONArray.mapObjectsNotNull(mapper: (JSONObject) -> T?): List<T> =
     (0 until length()).mapNotNull { index -> (opt(index) as? JSONObject)?.let(mapper) }

@@ -12,6 +12,9 @@ object SuprSendConstants {
     val tokenBaseUrl: String = BuildConfig.SS_TOKEN_BASE_URL
 }
 
+/** The signed-in user as saved by [ExampleStorage]. */
+data class StoredUser(val distinctId: String, val tenantId: String?, val enableUserToken: Boolean)
+
 /** The signed-in user, kept across launches (Swift example's @AppStorage / StorageKeys). */
 object ExampleStorage {
     private const val FILE = "suprsend_example"
@@ -27,6 +30,9 @@ object ExampleStorage {
     fun tenantId(context: Context): String? = prefs(context).getString(TENANT_ID, null)?.takeIf { it.isNotEmpty() }
 
     fun enableUserToken(context: Context): Boolean = prefs(context).getBoolean(ENABLE_USER_TOKEN, true)
+
+    fun user(context: Context): StoredUser? =
+        distinctId(context)?.let { StoredUser(it, tenantId(context), enableUserToken(context)) }
 
     fun saveUser(context: Context, distinctId: String, tenantId: String?, enableUserToken: Boolean) {
         prefs(context).edit()

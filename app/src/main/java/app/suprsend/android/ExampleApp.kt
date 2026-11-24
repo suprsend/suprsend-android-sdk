@@ -10,7 +10,11 @@ import app.suprsend.SuprSend
 import app.suprsend.log.LogLevel
 import app.suprsend.notification.NotificationActionVo
 
-/** Swift example's AppDelegate: configure the SDK once at launch. A stored user is identified by [MainActivity]. */
+/**
+ * Swift example's AppDelegate: configure the SDK once per process, then start identifying the stored user
+ * ([SuprSendSession.start], which doesn't block). This runs for every process, so screens Android restores after
+ * killing the app in the background are identified too.
+ */
 class ExampleApp : Application() {
 
     override fun attachBaseContext(base: Context) {
@@ -20,13 +24,15 @@ class ExampleApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Before initialize, so its logs show up too. VERBOSE includes INFO and ERROR; SDK logs use the tag "suprsend".
+        SuprSend.getInstance().setLogLevel(LogLevel.VERBOSE)
         SuprSend.initialize(
             context = this,
             publicApiKey = SuprSendConstants.publicKey,
             appInfo = AppInfo(name = "Android example app", version = BuildConfig.VERSION_NAME),
             host = SuprSendConstants.host
         )
-        SuprSend.getInstance().setLogLevel(LogLevel.VERBOSE)
+        SuprSendSession.start(this)
 
         SuprSend.setNotificationCallback(object : NotificationCallbackListener {
             override fun onPushPayloadReceived(context: Context, data: Map<String, String>) {

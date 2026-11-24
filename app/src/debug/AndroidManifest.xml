@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Debug builds only: allow plain http, so tokenBaseURL can point at a local token server
+    (e.g. http://127.0.0.1:8787 with `adb reverse tcp:8787 tcp:8787`). Release builds keep Android's default: https only.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="app.suprsend.android">
+
+    <application android:usesCleartextTraffic="true" />
+
+</manifest>

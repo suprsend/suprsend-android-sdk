@@ -1,15 +1,10 @@
 package app.suprsend.utils
 
 import android.content.Context
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Parcel
-import android.util.Patterns
-import app.suprsend.SSInternal
-import app.suprsend.inbox.SSInboxInternal
 import app.suprsend.log.Logger
-import com.google.i18n.phonenumbers.PhoneNumberUtil
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -18,7 +13,7 @@ internal fun JSONObject.filterSSReservedKeys(): JSONObject {
     val filteredJson = JSONObject()
     keys().forEach { key ->
         if (key.isInValidKey()) {
-            Logger.e("validation", "Key should not contain $ & ss_ : $key")
+            Logger.e("validation", "Key can't start with \$ or ss_: $key")
         } else {
             filteredJson.put(key, get(key))
         }
@@ -26,19 +21,40 @@ internal fun JSONObject.filterSSReservedKeys(): JSONObject {
     return filteredJson
 }
 
+/** The keys in this array (`$unset`) without reserved ones, like the web SDK; blank and non-text entries are dropped too. */
+internal fun JSONArray.filterSSReservedKeys(): JSONArray {
+    val filtered = JSONArray()
+    for (i in 0 until length()) {
+        val key = opt(i) as? String
+        when {
+            key.isNullOrBlank() -> Logger.e("validation", "Key is missing")
+            key.isInValidKey() -> Logger.e("validation", "Key can't start with \$ or ss_: $key")
+            else -> filtered.put(key)
+        }
+    }
+    return filtered
+}
+
+/**
+ * Lists, sets, maps and arrays (and the values inside them) become a JSONArray or JSONObject; every other value is
+ * returned as it is. Put into a JSONObject unconverted, Android's org.json writes them as their toString(), e.g. "[a, b]".
+ * If a map can't be converted (non-String keys), it is returned as it is, so it's sent as before instead of dropped.
+ */
+internal fun toJsonValue(value: Any): Any =
+    if (value is Collection<*> || value is Map<*, *> || value.javaClass.isArray) JSONObject.wrap(value) ?: value else value
+
+/** Reserved for SuprSend, like the web and Swift SDKs: keys starting with `$` or `ss_` (any case). */
 internal fun String.isInValidKey(): Boolean {
-    return contains("$") || this.toLowerCase().startsWith("ss_")
+    return startsWith("$") || startsWith("ss_", ignoreCase = true)
 }
 
-fun CharSequence?.isValidEmail() = !isNullOrEmpty() && Patterns.EMAIL_ADDRESS.matcher(this ?: "").matches()
+// The same checks as the web and Swift SDKs (user.ts, Utils.swift): searched in the value, like JavaScript's test().
+private val EMAIL_REGEX = Regex("\\S+@\\S+\\.\\S+")
+private val MOBILE_REGEX = Regex("^\\+[1-9]\\d{1,14}$") // E.164
 
-private val phoneNumberUtils: PhoneNumberUtil by lazy { PhoneNumberUtil.getInstance() }
-internal fun isMobileNumberValid(mobile: String): Boolean {
-    return if (mobile.contains("+"))
-        phoneNumberUtils.isValidNumber(phoneNumberUtils.parse(mobile, null))
-    else
-        false
-}
+internal fun isValidEmail(email: String): Boolean = EMAIL_REGEX.containsMatchIn(email)
+
+internal fun isValidMobile(mobile: String): Boolean = MOBILE_REGEX.containsMatchIn(mobile)
 
 internal fun Context.runOnUIThread(task: () -> Unit) {
     Handler(Looper.getMainLooper()).post {
@@ -177,52 +193,6 @@ internal fun <T> JSONArray.toMutableList(): MutableList<T> {
     return items
 }
 
-internal fun List<String>.toJsonArray(): JSONArray {
-    val jsonArray = JSONArray()
-    forEach {
-        jsonArray.put(it)
-    }
-    return jsonArray
-}
-
-fun Boolean?.isTrue(): Boolean {
-    return this == true
-}
-
 internal fun Parcel.safeString(): String {
     return readString() ?: ""
 }
-
-
-fun Any?.convertToList(): List<String> {
-    return if (this is String) {
-        return listOf(this)
-    } else if (this is JSONArray) {
-        (this as JSONArray).convertToList<String>()
-    } else {
-        listOf()
-    }
-}
-
-
-internal fun <T> JSONArray.convertToList(): MutableList<T> {
-    val items = mutableListOf<T>()
-    for (i in 0 until length()) {
-        items.add(get(i) as T)
-    }
-    return items
-}
-
-
-internal fun String.addTenantIdIfPresent(): String {
-    val tenantId = SSInternal.suprSendData.tenantId
-    if (tenantId.isNullOrBlank()) return this
-
-    val uri = Uri.parse(this)
-    val newUri = uri.buildUpon()
-        .appendQueryParameter("tenant_id", tenantId)
-        .build()
-
-    return newUri.toString()
-}
-

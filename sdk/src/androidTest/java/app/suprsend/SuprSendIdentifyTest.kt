@@ -13,12 +13,13 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class SuprSendIdentifyTest : BaseTest() {
     private val networkClient = mockk<NetworkClient>()
 
     @Test
-    fun verifyIdentityDistinctIdBlank() {
+    fun verifyIdentityDistinctIdBlank() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         SuprSend.initialize(
             context = context,
@@ -37,7 +38,7 @@ class SuprSendIdentifyTest : BaseTest() {
     }
 
     @Test
-    fun verifyIdentityCalledWhenAlreadyIdentified() {
+    fun verifyIdentityCalledWhenAlreadyIdentified() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every { refreshUserToken.getToken(any()) } returns TokenGenerator.generateToken()
         every {
@@ -69,7 +70,7 @@ class SuprSendIdentifyTest : BaseTest() {
     }
 
     @Test
-    fun verifyIdentityFailureAfter3Retries() {
+    fun verifyIdentityFailureAfter3Retries() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every { refreshUserToken.getToken(any()) } returnsMany (
                 listOf(
@@ -102,7 +103,7 @@ class SuprSendIdentifyTest : BaseTest() {
     }
 
     @Test
-    fun verifyIdentityRecoveredAt3rdAttempt() {
+    fun verifyIdentityRecoveredAt3rdAttempt() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every { refreshUserToken.getToken(any()) } returnsMany (
                 listOf(
@@ -134,7 +135,7 @@ class SuprSendIdentifyTest : BaseTest() {
     }
 
     @Test
-    fun verifyIdentityFailure() {
+    fun verifyIdentityFailure() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every {
             networkClient.httpCall(
@@ -159,7 +160,7 @@ class SuprSendIdentifyTest : BaseTest() {
     }
 
     @Test
-    fun verifyIdentitySuccess() {
+    fun verifyIdentitySuccess() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every {
             networkClient.httpCall(

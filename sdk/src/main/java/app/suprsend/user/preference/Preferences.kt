@@ -5,18 +5,14 @@ import app.suprsend.Emitter
 import app.suprsend.SSInternal
 import app.suprsend.base.Cancellable
 import app.suprsend.base.KeyedDebouncer
-import app.suprsend.base.MainThreadDispatcher
 import app.suprsend.base.ResponseCallback
 import app.suprsend.base.SSConstants
-import app.suprsend.base.sdkCoroutineScope
+import app.suprsend.base.launchWithCallback
+import app.suprsend.base.sdkCall
 import app.suprsend.log.Logger
 import app.suprsend.model.ErrorType
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Reads and updates the user's notification preferences.
@@ -91,7 +87,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
             preferenceArgs = stored
             captureSession()
         }
-        return withContext(Dispatchers.IO) { fetchPreferences(user, stored) }
+        return sdkCall({ PreferenceAPIResponse.failure(it) }) { fetchPreferences(user, stored) }
     }
 
     /** Callback form of [getPreferences]; runs on the main thread. */
@@ -111,7 +107,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
             "offset" to args?.offset?.toString()
         )
         val distinctId = SSInternal.suprSendData.distinctId
-        return withContext(Dispatchers.IO) {
+        return sdkCall({ CategoriesAPIResponse.failure(it) }) {
             UserPreferenceRemote.call(distinctId, "category", query).toCategoriesResponse()
         }
     }
@@ -131,7 +127,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
             "locale" to args?.locale
         )
         val distinctId = SSInternal.suprSendData.distinctId
-        return withContext(Dispatchers.IO) {
+        return sdkCall({ CategoryAPIResponse.failure(it) }) {
             UserPreferenceRemote.call(distinctId, UserPreferenceRemote.categoryPath(category), query).toCategoryResponse()
         }
     }
@@ -146,7 +142,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
     suspend fun getOverallChannelPreferences(args: Args? = null): PreferenceAPIResponse {
         val query = listOf("tenant_id" to (args?.tenantId ?: configTenantId()))
         val distinctId = SSInternal.suprSendData.distinctId
-        return withContext(Dispatchers.IO) {
+        return sdkCall({ PreferenceAPIResponse.failure(it) }) {
             UserPreferenceRemote.call(distinctId, "channel_preference", query).toPreferenceResponse()
         }
     }
@@ -286,7 +282,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
         val (lookup, user) = synchronized(lock) { lookupCategoryLocked(category) to captureSession() }
         val found = lookup.category ?: return CategoryAPIResponse.error(lookup.error)
         val body = UserPreferenceParser.digestScheduleBody(digestSchedule, found.preference)
-        return withContext(Dispatchers.IO) { sendCategoryUpdateNow(user, category, body, args) }
+        return sdkCall({ CategoryAPIResponse.failure(it) }) { sendCategoryUpdateNow(user, category, body, args) }
     }
 
     /** Callback form of [updateDigestScheduleInCategory]; runs on the main thread. */
@@ -311,7 +307,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
         val (lookup, user) = synchronized(lock) { lookupCategoryLocked(category) to captureSession() }
         val found = lookup.category ?: return CategoryAPIResponse.error(lookup.error)
         val body = UserPreferenceParser.propertiesBody(properties, found.preference)
-        return withContext(Dispatchers.IO) { sendCategoryUpdateNow(user, category, body, args) }
+        return sdkCall({ CategoryAPIResponse.failure(it) }) { sendCategoryUpdateNow(user, category, body, args) }
     }
 
     /** Callback form of [updatePropertiesInCategory]; runs on the main thread. */
@@ -323,33 +319,6 @@ class Preferences internal constructor(private val emitter: Emitter) {
         callback: ResponseCallback<CategoryAPIResponse>
     ): Cancellable = launchWithCallback(callback, { CategoryAPIResponse.failure(it) }) {
         updatePropertiesInCategory(category, properties, args)
-    }
-
-    // endregion
-
-    // region callback delivery
-
-    /** Runs [block] and delivers its result (or [onFailure] on exception) to [callback] on the main thread unless cancelled. */
-    private fun <T> launchWithCallback(
-        callback: ResponseCallback<T>,
-        onFailure: (Exception) -> T,
-        block: suspend () -> T
-    ): Cancellable {
-        val job = sdkCoroutineScope.launch(MainThreadDispatcher) {
-            val response = try {
-                block()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Logger.e(SSConstants.TAG_SUPRSEND, "Preference request failed", e)
-                onFailure(e)
-            }
-            // Outside the try, so an exception thrown by the callback is not reported back to it.
-            if (isActive) callback.onResponse(response)
-        }
-        return object : Cancellable {
-            override fun cancel() = job.cancel()
-        }
     }
 
     // endregion
@@ -399,7 +368,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
             Logger.i(SSConstants.TAG_SUPRSEND, "Dropped overall channel update: user changed")
             return
         }
-        val query = listOf("tenant_id" to (pending.args?.tenantId ?: preferenceArgs?.tenantId ?: configTenantId()))
+        val query = listOf("tenant_id" to resolveTenantId(pending.args?.tenantId))
         val response = UserPreferenceRemote
             .call(pending.user.distinctId, "channel_preference", query, "PATCH", pending.body)
             .toPreferenceResponse()
@@ -421,7 +390,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
 
     private fun patchCategory(user: UserSession, category: String, body: String, args: Args): CategoryAPIResponse {
         val query = listOf(
-            "tenant_id" to (args.tenantId ?: preferenceArgs?.tenantId ?: configTenantId()),
+            "tenant_id" to resolveTenantId(args.tenantId),
             "show_opt_out_channels" to resolveShowOptOutChannels(args).toString(),
             "tags" to UserPreferenceParser.encodeTags(args.tags ?: preferenceArgs?.tags),
             "locale" to (args.locale ?: preferenceArgs?.locale)
@@ -467,11 +436,22 @@ class Preferences internal constructor(private val emitter: Emitter) {
 
     private fun configTenantId(): String? = SSInternal.suprSendData.tenantId
 
+    /**
+     * Like the web SDK's resolveTenantId: the tenant passed in, else the tenant the preferences were loaded for (null is
+     * the default tenant), else the session tenant. Updates go to the tenant whose data they were built from, even after
+     * changeTenant; call getPreferences again to edit the new tenant's preferences.
+     */
+    private fun resolveTenantId(tenantId: String?): String? {
+        if (!tenantId.isNullOrEmpty()) return tenantId
+        val loaded = preferenceArgs ?: return configTenantId()
+        return loaded.tenantId
+    }
+
     private fun resolveShowOptOutChannels(args: Args?): Boolean =
         args?.showOptOutChannels ?: preferenceArgs?.showOptOutChannels ?: true
 
     private fun resolvedArgs(args: Args?, showOptOutChannels: Boolean) = Args(
-        tenantId = args?.tenantId ?: preferenceArgs?.tenantId ?: configTenantId(),
+        tenantId = resolveTenantId(args?.tenantId),
         showOptOutChannels = showOptOutChannels,
         tags = args?.tags ?: preferenceArgs?.tags,
         locale = args?.locale ?: preferenceArgs?.locale
@@ -498,12 +478,13 @@ class Preferences internal constructor(private val emitter: Emitter) {
 
     private fun RemoteResult.toCategoriesResponse(): CategoriesAPIResponse {
         error?.let { return CategoriesAPIResponse.error(it, statusCode) }
-        val body = try {
-            json?.let { UserPreferenceParser.parseCategoriesData(it) }
+        val jo = json ?: return CategoriesAPIResponse.success(statusCode, null)
+        // Like toPreferenceResponse: data that can't be parsed is an error, not a success without a body.
+        return try {
+            CategoriesAPIResponse.success(statusCode, UserPreferenceParser.parseCategoriesData(jo))
         } catch (e: Exception) {
-            null
+            CategoriesAPIResponse.error(ResponseError(ErrorType.UNKNOWN_ERROR, "Invalid categories data"), statusCode)
         }
-        return CategoriesAPIResponse.success(statusCode, body)
     }
 
     // endregion

@@ -15,12 +15,13 @@ import io.mockk.mockk
 import org.json.JSONObject
 import org.junit.Assert
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class SuprSendTrackSetTest : BaseTest() {
     private val networkClient = mockk<NetworkClient>()
 
     @Test
-    fun verifyTrackFailureDueToDistinctIdMissing() {
+    fun verifyTrackFailureDueToDistinctIdMissing() = runBlocking<Unit> {
         every {
             networkClient.httpCall(
                 url = any(),
@@ -54,7 +55,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifyTrackFailure() {
+    fun verifyTrackFailure() = runBlocking<Unit> {
         every {
             networkClient.httpCall(
                 url = any(),
@@ -87,7 +88,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifyTrackFailureDueToTokenExpired() {
+    fun verifyTrackFailureDueToTokenExpired() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every { refreshUserToken.getToken(any()) } returns TokenGenerator.generateToken() andThen TokenGenerator.generateToken(System.currentTimeMillis() - 3000)
         every {
@@ -127,7 +128,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifyTrackEventByPassNotification() {
+    fun verifyTrackEventByPassNotification() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         // Even for expired token trackEvent method for notification events should succeed as it is bypassed from backend
         every { refreshUserToken.getToken(any()) } returns TokenGenerator.generateToken() andThen TokenGenerator.generateToken(System.currentTimeMillis() - 3000)
@@ -174,7 +175,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifyTrackSuccess() {
+    fun verifyTrackSuccess() = runBlocking<Unit> {
         every {
             networkClient.httpCall(
                 url = any(),
@@ -210,7 +211,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifySetOperatorFailure() {
+    fun verifySetOperatorFailure() = runBlocking<Unit> {
         every {
             networkClient.httpCall(
                 url = any(),
@@ -242,7 +243,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifySetOperatorFailureDueToTokenExpired() {
+    fun verifySetOperatorFailureDueToTokenExpired() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every { refreshUserToken.getToken(any()) } returns TokenGenerator.generateToken() andThen TokenGenerator.generateToken(System.currentTimeMillis() - 3000)
         every {
@@ -282,7 +283,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifySetOperatorSuccess() {
+    fun verifySetOperatorSuccess() = runBlocking<Unit> {
         every {
             networkClient.httpCall(
                 url = any(),

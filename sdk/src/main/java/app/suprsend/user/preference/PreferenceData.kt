@@ -31,10 +31,13 @@ data class Category(
     val isEditable: Boolean,
     /** Per-channel preferences in this category. */
     val channels: List<CategoryChannel>? = null,
-    /** Digest schedule for this category. */
-    val digestSchedule: CategoryDigestSchedule? = null,
-    /** Custom property for this category. */
-    val properties: CategoryProperties? = null
+    /**
+     * The digest schedules the user can choose for this category (`digest_schedule_options`). The active one has
+     * [CategoryDigestSchedule.isUserSelected], else [CategoryDigestSchedule.isDefault]. Null when the category has no digest.
+     */
+    val digestScheduleOptions: List<CategoryDigestSchedule>? = null,
+    /** Custom properties for this category, one entry per property; null when the server sends none. */
+    val properties: List<CategoryProperties>? = null
 )
 
 data class CategoryChannel(
@@ -74,18 +77,20 @@ data class MonthDay @JvmOverloads constructor(
     val day: List<WeekDay>? = null
 )
 
-/** A digest schedule field: its default, the user's value, and whether it can be changed. */
+/** A digest schedule field: its default, the user's value (null when not set), and whether it can be changed. */
 data class DigestScheduleField<T>(
     val editPolicy: EditPolicy?,
     val defaultValue: T,
     val value: T?
 )
 
+/** One digest schedule option of a category; pass its [id] to `updateDigestScheduleInCategory` to choose it. */
 data class CategoryDigestSchedule(
     val id: String,
     val label: String,
     val frequency: DigestFrequency,
-    val interval: Int,
+    /** Repeat interval in [frequency] units; null for [DigestFrequency.INSTANTLY], which has none. */
+    val interval: Int?,
     val weekdays: DigestScheduleField<List<WeekDay>>?,
     val monthdays: DigestScheduleField<List<MonthDay>>?,
     val time: DigestScheduleField<String>?,
@@ -117,6 +122,7 @@ data class ChoiceItem(
     val value: PropertyValue
 )
 
+/** One custom property of a category. */
 data class CategoryProperties(
     val key: String,
     val value: PropertyValue?,
@@ -152,7 +158,7 @@ internal fun Category.mergedWith(reply: Category): Category = copy(
     isEditable = reply.isEditable,
     description = reply.description ?: description,
     channels = reply.channels ?: channels,
-    digestSchedule = reply.digestSchedule ?: digestSchedule,
+    digestScheduleOptions = reply.digestScheduleOptions ?: digestScheduleOptions,
     properties = reply.properties ?: properties
 )
 

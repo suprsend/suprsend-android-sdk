@@ -81,7 +81,7 @@ class PreferenceJWTTokenExpiredTest : BaseTest() {
     }
 
     @Before
-    fun setUp() {
+    fun setUp() = runBlocking<Unit> {
         suprSend.reset(true)
         // Need correct token for identify to succeed
         every { refreshUserToken.getToken(any()) } returns TokenGenerator.generateToken()

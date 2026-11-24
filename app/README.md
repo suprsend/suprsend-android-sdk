@@ -36,6 +36,9 @@ tokenBaseURL=
 `secrets.properties` is gitignored, so your keys stay out of commits. Any value left empty falls back to the SDK's
 default. If the file is missing, the app still builds and runs.
 
+Debug builds allow plain http (`src/debug/AndroidManifest.xml`), so `tokenBaseURL` can be a local token server, e.g.
+`http://127.0.0.1:8787` after `adb reverse tcp:8787 tcp:8787`. Release builds need https.
+
 ### Push
 
 Put your Firebase project's `google-services.json` (package `app.suprsend.android`) in `app/`. It's gitignored too.
@@ -59,5 +62,9 @@ adb shell am start -d suprsendandroidexample://preferences
 
 ## Notes
 
-- **Tenant switch**: "Switch" calls `SuprSend.changeTenant(...)`, which changes the tenant locally for later events and preference calls. Unlike the Swift SDK, it doesn't move the push token.
-- **Sample push token**: the "add Android push" button registers a sample token. The real FCM token is synced again on the next launch.
+- **Tenant switch**: "Switch" calls `SuprSend.changeTenant(tenant, PushTokenAction.MOVE)`, like the Swift example. It moves this device's push token from the current tenant to the new one, and later events and preference calls use the new tenant. Leave the field empty to switch back to the default tenant (`changeTenant(null, …)`). The tenant is saved only if the switch succeeds.
+- **Identify on every launch**: like the web and Swift SDKs, the SDK doesn't restore the user on launch, so every process identifies the saved user. `SuprSendSession` owns this:
+  - `ExampleApp.onCreate` calls `SuprSendSession.start()` after `initialize`. It starts identifying the saved user (with the saved tenant) without blocking any screen. `Application.onCreate` runs for every process, including when Android restores Home or Preferences after killing the app in the background.
+  - Screens call `SuprSendSession.ready()` before their SDK calls. It waits for that identify and retries it if it failed (for example offline at launch).
+  - Login, logout and tenant switches also go through `SuprSendSession`. They run in its app-wide scope, so rotating the screen can't cancel them halfway. Login opens Home only if identify succeeds, and shows the error otherwise.
+- **Sample push token**: "add / remove Android push" add and remove a sample token on the user. They don't change this device's real FCM token, which the SDK registers itself on launch and uses for tenant switches and logout.

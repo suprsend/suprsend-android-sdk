@@ -2,6 +2,7 @@ package app.suprsend.android
 
 import android.app.Application
 import android.net.Uri
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -16,6 +17,7 @@ import app.suprsend.user.preference.PreferenceData
 import app.suprsend.user.preference.PreferenceOptions.OPT_IN
 import app.suprsend.user.preference.PreferenceOptions.OPT_OUT
 import app.suprsend.user.preference.Section
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -83,8 +85,68 @@ class ExampleAppSmokeTest {
         activity.findViewById<EditText>(R.id.tenantInput).setText("globex")
         assertTrue(switchButton.isEnabled)
         switchButton.performClick()
-        assertEquals("Current: globex", activity.findViewById<TextView>(R.id.tenantStatusText).text.toString())
+        assertFalse("disabled while the switch runs", switchButton.isEnabled)
+        // The switch runs changeTenant(…, MOVE) in the background; the label and saved tenant update when it finishes.
+        val tenantStatus = activity.findViewById<TextView>(R.id.tenantStatusText)
+        waitUntil { tenantStatus.text.toString() == "Current: globex" }
+        assertEquals("Current: globex", tenantStatus.text.toString())
         assertEquals("globex", ExampleStorage.tenantId(app))
+
+        // An empty field switches back to the default tenant.
+        activity.findViewById<EditText>(R.id.tenantInput).setText("  ")
+        assertTrue("empty switches to the default tenant", switchButton.isEnabled)
+        switchButton.performClick()
+        waitUntil { tenantStatus.text.toString() == "No tenant set" }
+        assertEquals("No tenant set", tenantStatus.text.toString())
+        assertNull(ExampleStorage.tenantId(app))
+        assertFalse("already on the default tenant", switchButton.isEnabled)
+    }
+
+    @Test
+    fun homeWithoutAStoredUserOpensLogin() {
+        // E.g. Home recreated after a logout finished during a rotation.
+        Robolectric.buildActivity(HomeActivity::class.java).setup()
+
+        assertEquals(LoginActivity::class.java.name, shadowOf(app).nextStartedActivity.component?.className)
+    }
+
+    @Test
+    fun loginWithAStoredUserOpensHome() {
+        // E.g. Login recreated after a login finished during a rotation.
+        ExampleStorage.saveUser(app, "user-1", null, enableUserToken = false)
+        Robolectric.buildActivity(LoginActivity::class.java).setup()
+
+        assertEquals(HomeActivity::class.java.name, shadowOf(app).nextStartedActivity.component?.className)
+    }
+
+    @Test
+    fun logoutClearsTheUserAndOpensLogin() {
+        ExampleStorage.saveUser(app, "user-1", "acme", enableUserToken = false)
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+
+        activity.findViewById<View>(R.id.logoutButton).performClick()
+        assertTrue("runs in SuprSendSession, so a rotation can't cancel it", SuprSendSession.logoutInProgress != null)
+        waitUntil { SuprSendSession.logoutInProgress == null }
+
+        assertNull(ExampleStorage.distinctId(app))
+        assertEquals(LoginActivity::class.java.name, shadowOf(app).nextStartedActivity.component?.className)
+    }
+
+    @Test
+    fun sdkCallsNeedASignedInUser() {
+        val ready = runBlocking { SuprSendSession.ready() }
+
+        assertFalse(ready.isSuccess())
+        assertEquals("Not signed in", ready.message)
+    }
+
+    /** Runs the main looper until [done] or the timeout; background work posts its results there. */
+    private fun waitUntil(timeoutMillis: Long = 3000, done: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (!done() && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
     }
 
     @Test
