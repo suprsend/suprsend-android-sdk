@@ -5,7 +5,6 @@ import app.suprsend.log.Logger
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ErrorType
 import app.suprsend.model.ResponseStatus
-import app.suprsend.utils.urlEncode
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -16,16 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger
 // Shared by all clients (the SDK has one for events and one for preferences).
 private val requestNumbers = AtomicInteger()
 
-fun createSubUrl(keyValues: Map<String, String?>): String {
-    var subUrl = ""
-    keyValues.forEach { (key, value) ->
-        if (value != null)
-            subUrl = "$subUrl&$key=${urlEncode(value)}"
-    }
-    return subUrl
-}
-
-open class NetworkClient {
+internal open class NetworkClient {
 
     // Without timeouts HttpURLConnection waits forever on a stalled connection. Vars so tests can shorten them.
     internal var connectTimeoutMillis = 15_000
@@ -34,7 +24,6 @@ open class NetworkClient {
     open fun httpCall(
         url: String,
         authorization: String = "",
-        date: String = "",
         requestJson: String? = null,
         requestMethod: String = "POST",
         headers: Map<String, String>? = null
@@ -69,8 +58,6 @@ open class NetworkClient {
             connection.setRequestProperty("Content-Type", "application/json")
             if (authorization.isNotBlank())
                 connection.addRequestProperty("Authorization", authorization)
-            if (date.isNotBlank())
-                connection.addRequestProperty("Date", date)
 
             headers?.forEach { (key, value) ->
                 connection.addRequestProperty(key, value)
@@ -81,14 +68,12 @@ open class NetworkClient {
                 connection.doOutput = true
             connection.doInput = true
 
-            //Send request. As UTF-8 bytes: DataOutputStream.writeBytes kept only the low byte of each char,
-            //which corrupted every non-ASCII character.
+            // As UTF-8 bytes, so non-ASCII characters survive.
             if (requestJson != null) {
                 connection.outputStream.use { it.write(requestJson.toByteArray(Charsets.UTF_8)) }
             }
 
-            //Get Response. Read the status first: for 4xx/5xx `inputStream` throws, and reading the
-            //code after it used to report every error as 500.
+            // Status first: for 4xx/5xx `inputStream` throws, so the body is read from `errorStream`.
             statusCode = connection.responseCode
             responseReceived = true
             val inputStream = if (statusCode >= 400) connection.errorStream else connection.inputStream

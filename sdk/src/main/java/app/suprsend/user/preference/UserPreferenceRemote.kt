@@ -32,7 +32,7 @@ internal object UserPreferenceRemote {
             authorization = SSInternal.suprSendData.publicApiKey ?: "",
             requestMethod = method,
             requestJson = body,
-            headers = SSInternal.addSSSignature()
+            headers = SSInternal.requestHeaders()
         )
         return RemoteResult.from(response).also { result ->
             // The path as in the URL: "preference/" for all preferences, "preference/category/x/" for one category.

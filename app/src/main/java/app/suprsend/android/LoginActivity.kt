@@ -1,8 +1,6 @@
 package app.suprsend.android
 
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import androidx.appcompat.app.AppCompatActivity
 import app.suprsend.android.databinding.ActivityLoginBinding
 import app.suprsend.model.ApiResponse
@@ -27,13 +25,9 @@ class LoginActivity : AppCompatActivity() {
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        binding.distinctIdInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                binding.continueButton.isEnabled = distinctId().isNotEmpty()
-            }
-        })
+        binding.distinctIdInput.afterTextChanged {
+            binding.continueButton.isEnabled = distinctId().isNotEmpty()
+        }
         binding.continueButton.setOnClickListener { submit() }
         SuprSendSession.loginInProgress?.let { awaitLogin(it) }
     }

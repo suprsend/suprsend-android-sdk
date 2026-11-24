@@ -27,8 +27,5 @@ class SSFirebaseMessagingService : FirebaseMessagingService() {
             Logger.e(SSConstants.TAG_SUPRSEND, "onNewToken", e)
         }
     }
-
-    companion object {
-        const val TAG = "push_fcm"
-    }
 }
+

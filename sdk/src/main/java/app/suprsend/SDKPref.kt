@@ -19,13 +19,13 @@ internal object SDKPref {
 }
 
 private fun pref(key: String): ReadWriteProperty<Any?, String?> = object : ReadWriteProperty<Any?, String?> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>): String? = LocalStorage.getValue(key)
+    override fun getValue(thisRef: Any?, property: KProperty<*>): String? = LocalStorage.getValue(key)
 
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String?) {
-            if (value == null) {
-                LocalStorage.remove(key)
-            } else {
-                LocalStorage.setValue(key, value)
-            }
+    override fun setValue(thisRef: Any?, property: KProperty<*>, value: String?) {
+        if (value == null) {
+            LocalStorage.remove(key)
+        } else {
+            LocalStorage.setValue(key, value)
         }
     }
+}

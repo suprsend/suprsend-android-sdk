@@ -11,7 +11,6 @@ internal data class SuprSendData(
     var publicApiKey: String? = null,
     @Volatile var refreshUserToken: RefreshUserToken? = null,
 
-    //Push notification
     var notificationCallbackListener: NotificationCallbackListener? = null,
 
     var clientInfo: ClientInfo? = null,

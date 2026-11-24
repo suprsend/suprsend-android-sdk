@@ -9,11 +9,6 @@ object Deps {
     private const val MINOR_VERSION = 0
     private const val PATCH_VERSION = 0
 
-    // Testing
-//    private const val MAJOR_VERSION = 0
-//    private const val MINOR_VERSION = 1
-//    private const val PATCH_VERSION = 18
-
     val BUILD_TYPE = BuildType.NATIVE
     private const val ISPROD = false
 

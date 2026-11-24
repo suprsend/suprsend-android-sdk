@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.AudioAttributes
 import android.net.Uri
@@ -34,6 +35,8 @@ import com.google.firebase.messaging.RemoteMessage
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicInteger
 
+private const val TAG = "notification"
+
 object SSNotificationHelper {
 
     private const val BIG_PICTURE_MAX_DIMENSION = 1440
@@ -53,11 +56,11 @@ object SSNotificationHelper {
         try {
             block()
         } catch (t: Throwable) {
-            runCatching { Logger.e("notification", name, t) }
+            runCatching { Logger.e(TAG, name, t) }
         }
     }
 
-    fun showSSNotification(context: Context, notificationPayloadJson: String?,pushData: Map<String, String>? = null) {
+    fun showSSNotification(context: Context, notificationPayloadJson: String?, pushData: Map<String, String>? = null) {
         try {
             if (notificationPayloadJson.isNullOrBlank())
                 return
@@ -71,17 +74,17 @@ object SSNotificationHelper {
                 }
             }
         } catch (e: Exception) {
-            Logger.e("notification", "Message data payload exception ", e)
+            Logger.e(TAG, "Message data payload exception ", e)
         }
     }
 
     fun showFCMNotification(context: Context, remoteMessage: RemoteMessage) {
         try {
             SuprSend.initialize(context = context)
-            Logger.i("notification", "showFCMNotification")
+            Logger.i(TAG, "showFCMNotification")
             notificationExecutor.execute {
                 runGuarded("showFCMNotification") {
-                    Logger.i("notification", "Message Id : ${remoteMessage.messageId}")
+                    Logger.i(TAG, "Message Id : ${remoteMessage.messageId}")
                     if (remoteMessage.isSuprSendRemoteMessage()) {
                         showRawNotification(
                             context = context.applicationContext,
@@ -93,7 +96,7 @@ object SSNotificationHelper {
                 }
             }
         } catch (e: Exception) {
-            Logger.e("notification", "Message data payload exception ", e)
+            Logger.e(TAG, "Message data payload exception ", e)
         }
     }
 
@@ -104,12 +107,12 @@ object SSNotificationHelper {
         pushData: Map<String, String>? = null
     ) {
         try {
-            Logger.v("notification", "showRawNotification $rawNotification")
+            Logger.v(TAG, "showRawNotification $rawNotification")
 
-            //Local flag to avoid duplicate notifications
+            // Duplicate guard: a notification group is rendered once, even if its push arrives again.
             val showNotificationId = String.format(SSConstants.CONFIG_NOTIFICATION_GROUP_SHOWN, rawNotification.notificationGroupId)
             val isShown = LocalStorage.getValue(showNotificationId)?.toBoolean()
-            Logger.i("notification", "Notification isShown : ${rawNotification.notificationGroupId} $isShown")
+            Logger.i(TAG, "Notification isShown : ${rawNotification.notificationGroupId} $isShown")
             LocalStorage.setValue(showNotificationId, "true")
 
             val areNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -124,10 +127,9 @@ object SSNotificationHelper {
                 } ?: true
 
             if (!isChannelEnabled) {
-                Logger.e("notification", "User has disabled the channel ${rawNotification.channelId}")
+                Logger.e(TAG, "User has disabled the channel ${rawNotification.channelId}")
             }
 
-            // Notification Delivered (in the background, queued offline if needed)
             val deliveredProperties = JSONObject().apply {
                 put("id", rawNotification.id)
                 if (pushVendor != null) {
@@ -145,7 +147,7 @@ object SSNotificationHelper {
             }
 
             if (rawNotification.silentPush) {
-                Logger.i("notification", "This is silent push ignored ui rendering")
+                Logger.i(TAG, "This is silent push ignored ui rendering")
                 return
             }
 
@@ -153,14 +155,12 @@ object SSNotificationHelper {
                 return
 
             if (!areNotificationsEnabled) {
-                Logger.e("notification", "Notifications are disabled please request the Manifest.permission.POST_NOTIFICATIONS permission")
+                Logger.e(TAG, "Notifications are disabled please request the Manifest.permission.POST_NOTIFICATIONS permission")
                 return
             }
-            Logger.i("notification", "showNotificationInternal")
             showNotificationInternal(context, rawNotification.getNotificationVo(), pushData)
-
         } catch (e: Exception) {
-            Logger.e("notification", "showRawNotification", e)
+            Logger.e(TAG, "showRawNotification", e)
         }
     }
 
@@ -169,24 +169,14 @@ object SSNotificationHelper {
         notificationVo: NotificationVo,
         pushData: Map<String, String>? = null
     ) {
-
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        Logger.i("notification", "setChannel")
         setChannel(context = context, notificationManager = notificationManager, notificationChannelVo = notificationVo.notificationChannelVo)
 
         val notificationBuilder = NotificationCompat.Builder(context, notificationVo.notificationChannelVo.id)
-
-        Logger.i("notification", "setBasicVo")
         setBasicVo(context = context, notificationBuilder = notificationBuilder, notificationVo = notificationVo, pushData = pushData)
-
-        Logger.i("notification", "setStyle")
         setStyle(builder = notificationBuilder, notificationVo = notificationVo)
-
-        Logger.i("notification", "setNotificationAction")
         setNotificationAction(context = context, notificationBuilder = notificationBuilder, notificationVo = notificationVo, pushData = pushData)
-
-        Logger.i("notification", "notify")
 
         notificationVo.notificationBasicVo.group?.let {
             val notificationBasicVo = notificationVo.notificationBasicVo
@@ -209,12 +199,7 @@ object SSNotificationHelper {
             notificationBasicVo.groupWhenTimeStamp?.let { whenTimeStamp ->
                 groupNotification.setWhen(whenTimeStamp)
             }
-            notificationManager
-                .notify(
-                    notificationBasicVo.group.hashCode(),
-                    groupNotification
-                        .build()
-                )
+            notificationManager.notify(notificationBasicVo.group.hashCode(), groupNotification.build())
         }
         notificationManager.notify(notificationVo.id.hashCode(), notificationBuilder.build())
     }
@@ -225,16 +210,11 @@ object SSNotificationHelper {
         notificationVo: NotificationVo,
         pushData: Map<String, String>? = null
     ) {
-
         try {
             notificationVo.actions?.forEach { notificationActionVo ->
-
                 val actionIcon = context.getDrawableIdFromName(notificationActionVo.iconDrawableName) ?: 0
-
                 val actionIntent = NotificationRedirectionActivity.getIntent(context, notificationActionVo, pushData)
-
                 actionIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-
                 notificationBuilder.addAction(
                     actionIcon,
                     notificationActionVo.title,
@@ -247,7 +227,7 @@ object SSNotificationHelper {
                 )
             }
         } catch (e: Exception) {
-            Logger.e("notification", "setNotificationAction", e)
+            Logger.e(TAG, "setNotificationAction", e)
         }
     }
 
@@ -261,44 +241,22 @@ object SSNotificationHelper {
 
         notificationBuilder.setChannelId(notificationVo.notificationChannelVo.id)
 
-        notificationVo.notificationBasicVo.priority.let { priority ->
-            notificationBuilder.priority = when (priority) {
-                NotificationPriority.HIGH -> NotificationCompat.PRIORITY_HIGH
-                NotificationPriority.LOW -> NotificationCompat.PRIORITY_LOW
-                NotificationPriority.MAX -> NotificationCompat.PRIORITY_MAX
-                NotificationPriority.MIN -> NotificationCompat.PRIORITY_MIN
-                NotificationPriority.DEFAULT -> NotificationCompat.PRIORITY_DEFAULT
-            }
+        notificationBuilder.priority = when (notificationBasicVo.priority) {
+            NotificationPriority.HIGH -> NotificationCompat.PRIORITY_HIGH
+            NotificationPriority.LOW -> NotificationCompat.PRIORITY_LOW
+            NotificationPriority.MAX -> NotificationCompat.PRIORITY_MAX
+            NotificationPriority.MIN -> NotificationCompat.PRIORITY_MIN
+            NotificationPriority.DEFAULT -> NotificationCompat.PRIORITY_DEFAULT
         }
 
-        notificationBasicVo.contentTitle.let { contentTitle ->
-            notificationBuilder.setContentTitle(contentTitle)
-        }
-
-        notificationBasicVo.contentText.let { contentText ->
-            notificationBuilder.setContentText(contentText)
-        }
-
-        notificationBasicVo.tickerText.let { tickerText ->
-            notificationBuilder.setTicker(tickerText)
-        }
+        notificationBuilder.setContentTitle(notificationBasicVo.contentTitle)
+        notificationBuilder.setContentText(notificationBasicVo.contentText)
+        notificationBuilder.setTicker(notificationBasicVo.tickerText)
 
         if (notificationVo.bigPictureVo == null) {
             notificationBasicVo.largeIconUrl?.let { largeIconUrl ->
                 if (largeIconUrl.isNotBlank())
-                    notificationBuilder
-                        .setLargeIcon(
-                            BitmapHelper
-                                .getBitmapFromUrl(
-                                    UrlUtils
-                                        .createNotificationLogoImage(
-                                            largeIconUrl,
-                                            200,
-                                            UrlUtils.calculateQuality(NetworkInfo.getNetworkType())
-                                        ),
-                                    LARGE_ICON_MAX_DIMENSION
-                                )
-                        )
+                    notificationBuilder.setLargeIcon(loadLargeIcon(largeIconUrl))
             }
         }
 
@@ -307,7 +265,6 @@ object SSNotificationHelper {
                 notificationBuilder.setSound(soundUri)
             }
         }
-
 
         notificationBasicVo.color?.let { stringColorCode ->
             if (stringColorCode.isNotBlank())
@@ -333,33 +290,27 @@ object SSNotificationHelper {
             notificationBuilder.setWhen(whenTimeStamp)
         }
 
-        // The duration of time after which the notification is automatically dismissed.
         notificationBasicVo.timeoutAfter?.let { timeoutAfter ->
             notificationBuilder.setTimeoutAfter(timeoutAfter)
         }
 
-        // Dismiss the notification on click?
         notificationBasicVo.autoCancel?.let { autoCancel ->
             notificationBuilder.setAutoCancel(autoCancel)
         }
 
-        // Set whether this notification is sticky.
         notificationBasicVo.onGoing?.let { onGoing ->
             notificationBuilder.setOngoing(onGoing)
         }
 
-        // Set the handler in the event that the notification is dismissed.
         val notificationDeleteIntent = SSNotificationDismissBroadcastReceiver.notificationDismissIntent(context, NotificationDismissVo(notificationId = notificationVo.id))
         notificationDeleteIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         val notificationDeletePI = PendingIntent.getBroadcast(context, nextRequestCode(), notificationDeleteIntent, getPendingIntentFlag())
         notificationBuilder.setDeleteIntent(notificationDeletePI)
 
-        // The category of the notification which allows android to prioritize the notification as required.
         notificationBasicVo.category?.let { category ->
             notificationBuilder.setCategory(category)
         }
 
-        // Set the key by which this notification will be grouped.
         notificationBasicVo.group?.let { group ->
             notificationBuilder.setGroup(group)
         }
@@ -368,32 +319,18 @@ object SSNotificationHelper {
             notificationBuilder.setSortKey(sortKey)
         }
 
-        // Set whether or not this notification is only relevant to the current device.
         notificationBasicVo.localOnly?.let { localOnly ->
             notificationBuilder.setLocalOnly(localOnly)
         }
 
-        // notificationBuilder.setProgress(0,0,true)
-
-//        notificationBuilder.addPerson(
-//            Person
-//                .Builder()
-//                .setImportant(true)
-//                .setName("")
-//                .setIcon()
-//                .setUri()
-//                .build()
-//        )
-
         try {
-            // Todo : set big text / picture notification content intent
             val notificationActionVo = notificationVo.getNotificationBodyActionVo()
             val contentIntent = NotificationRedirectionActivity.getIntent(context, notificationActionVo, pushData)
             contentIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             val contentPI = PendingIntent.getActivity(context, nextRequestCode(), contentIntent, getPendingIntentFlag())
             notificationBuilder.setContentIntent(contentPI)
         } catch (e: Exception) {
-            Logger.e("notification", "setBasicVo", e)
+            Logger.e(TAG, "setBasicVo", e)
         }
     }
 
@@ -402,7 +339,6 @@ object SSNotificationHelper {
     }
 
     private fun setChannel(context: Context, notificationManager: NotificationManager, notificationChannelVo: NotificationChannelVo) {
-
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return
         }
@@ -425,54 +361,25 @@ object SSNotificationHelper {
         val notificationChannel = NotificationChannel(notificationChannelVo.id, notificationChannelVo.name, importance).apply {
             description = notificationChannelVo.description
             lockscreenVisibility = when (notificationChannelVo.channelLockScreenVisibility) {
-                NotificationChannelVisibility.PUBLIC -> {
-                    Notification.VISIBILITY_PUBLIC
-                }
-                NotificationChannelVisibility.PRIVATE -> {
-                    Notification.VISIBILITY_PRIVATE
-                }
-                NotificationChannelVisibility.SECRET -> {
-                    Notification.VISIBILITY_SECRET
-                }
+                NotificationChannelVisibility.PUBLIC -> Notification.VISIBILITY_PUBLIC
+                NotificationChannelVisibility.PRIVATE -> Notification.VISIBILITY_PRIVATE
+                NotificationChannelVisibility.SECRET -> Notification.VISIBILITY_SECRET
             }
             setShowBadge(notificationChannelVo.showBadge)
             notificationChannelVo.channelSound.createRawSoundUri(context = context)?.let { channelSoundUri ->
                 setSound(channelSoundUri, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
             }
-
         }
         notificationManager.createNotificationChannel(notificationChannel)
     }
 
-
     private fun setStyle(builder: NotificationCompat.Builder, notificationVo: NotificationVo) {
-        handleInboxStyleVo(notificationVo, builder)
         handleBigTextVo(notificationVo, builder)
         handleBigPictureVo(notificationVo, builder)
-        handleMessagingStyleVo(notificationVo, builder)
-    }
-
-    private fun handleMessagingStyleVo(notificationVo: NotificationVo, builder: NotificationCompat.Builder) {
-//        NotificationCompat
-//            .MessagingStyle(
-//                Person
-//                    .Builder()
-//                    .setImportant(true)
-//                    .setName("")
-//                    //.setIcon()
-//                    //.setUri()
-//                    .build()
-//            )
-//
-//            .setConversationTitle(content.conversationTitle)
-//            .also { s ->
-//                content.messages.forEach { s.addMessage(it.text, it.timestamp, it.sender) }
-//            }
     }
 
     private fun handleBigPictureVo(notificationVo: NotificationVo, builder: NotificationCompat.Builder) {
         val bigPictureVo = notificationVo.bigPictureVo ?: return
-        // Big Picture
         val bigPictureStyle = NotificationCompat.BigPictureStyle()
 
         bigPictureVo.bigContentTitle?.let { bigContentTitle ->
@@ -500,19 +407,7 @@ object SSNotificationHelper {
         }
 
         bigPictureVo.largeIconUrl?.let { largeIconUrl ->
-            bigPictureStyle
-                .bigLargeIcon(
-                    BitmapHelper
-                        .getBitmapFromUrl(
-                            UrlUtils
-                                .createNotificationLogoImage(
-                                    largeIconUrl,
-                                    200,
-                                    UrlUtils.calculateQuality(NetworkInfo.getNetworkType())
-                                ),
-                            LARGE_ICON_MAX_DIMENSION
-                        )
-                )
+            bigPictureStyle.bigLargeIcon(loadLargeIcon(largeIconUrl))
         }
 
         builder.setStyle(bigPictureStyle)
@@ -538,25 +433,11 @@ object SSNotificationHelper {
         builder.setStyle(bigTextStyle)
     }
 
-    private fun handleInboxStyleVo(notificationVo: NotificationVo, builder: NotificationCompat.Builder) {
-        val inboxStyleVo = notificationVo.inboxStyleVo ?: return
-
-        val inboxStyle = NotificationCompat.InboxStyle()
-
-        inboxStyleVo.bigContentTitle?.let { bigContentTitle ->
-            inboxStyle.setBigContentTitle(bigContentTitle)
-        }
-
-        inboxStyleVo.summaryText?.let { summaryText ->
-            inboxStyle.setSummaryText(summaryText)
-        }
-
-        inboxStyleVo.lines?.forEach { line ->
-            inboxStyle.addLine(line)
-        }
-
-        builder.setStyle(inboxStyle)
-    }
+    private fun loadLargeIcon(url: String): Bitmap? =
+        BitmapHelper.getBitmapFromUrl(
+            UrlUtils.createNotificationLogoImage(url, 200, UrlUtils.calculateQuality(NetworkInfo.getNetworkType())),
+            LARGE_ICON_MAX_DIMENSION
+        )
 }
 
 private fun Context.getDrawableIdFromName(drawableName: String?): Int? {
@@ -566,10 +447,7 @@ private fun Context.getDrawableIdFromName(drawableName: String?): Int? {
 private fun Context.getIdentifierIdFromName(resourceName: String?, defType: String): Int? {
     resourceName ?: return null
     return try {
-        val id = resources.getIdentifier(resourceName, defType, packageName)
-        return if (id == 0)
-            null
-        else id
+        resources.getIdentifier(resourceName, defType, packageName).takeIf { it != 0 }
     } catch (e: Exception) {
         Logger.e("utils", "$defType $resourceName not found")
         null
@@ -589,13 +467,11 @@ fun RemoteMessage.getRawNotification(): RawNotification {
     return notificationPayload.getRawNotification()
 }
 
-private fun String?.getRawNotification(): RawNotification {
-    this ?: return RawNotification("1", "1")
-
+private fun String.getRawNotification(): RawNotification {
     val notificationPayloadJO = toKotlinJsonObject()
 
     if (BuildConfig.DEBUG) {
-        Logger.v("notification", "Payload : $this")
+        Logger.v(TAG, "Payload : $this")
     }
 
     val id = notificationPayloadJO.safeString("id") ?: ""
@@ -646,42 +522,29 @@ private fun String?.getRawNotification(): RawNotification {
 
         actions = getActions(notificationPayloadJO)
     )
-
 }
 
 private fun getActions(notificationPayloadJO: JSONObject): List<NotificationActionVo>? {
-    val safeActions = notificationPayloadJO.safeJsonArray("actions")
-    safeActions ?: return null
-    val actionsList = arrayListOf<NotificationActionVo>()
-    for (i in 0 until safeActions.length()) {
-        val actionObj = safeActions.getJSONObject(i)
-        actionsList.add(
-            NotificationActionVo(
-                id = actionObj.safeString("id"),
-                title = actionObj.safeString("title"),
-                link = actionObj.safeString("link"),
-                iconDrawableName = actionObj.safeString("iconIdentifierName"),
-                notificationId = actionObj.safeString("notificationId"),
-                notificationActionType = actionObj.safeString("notificationActionType").mapToEnum<NotificationActionType>()
-            )
+    val actions = notificationPayloadJO.safeJsonArray("actions") ?: return null
+    return (0 until actions.length()).map { i ->
+        val actionObj = actions.getJSONObject(i)
+        NotificationActionVo(
+            id = actionObj.safeString("id"),
+            title = actionObj.safeString("title"),
+            link = actionObj.safeString("link"),
+            iconDrawableName = actionObj.safeString("iconIdentifierName"),
+            notificationId = actionObj.safeString("notificationId"),
+            notificationActionType = actionObj.safeString("notificationActionType").mapToEnum<NotificationActionType>()
         )
     }
-    return actionsList
 }
 
 private fun String?.createRawSoundUri(context: Context): Uri? {
-    var soundFile = this ?: return null
-    if (soundFile.isBlank()) {
+    val fileName = this ?: return null
+    if (fileName.isBlank()) {
         return null
     }
-
-    soundFile = soundFile.substringBeforeLast(".")
-
-    //If resource not found in raw folder then return
+    val soundFile = fileName.substringBeforeLast(".")
     context.getIdentifierIdFromName(soundFile, "raw") ?: return null
-
-    return Uri.parse(
-        ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context
-            .packageName + "/raw/" + soundFile
-    )
+    return Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context.packageName + "/raw/" + soundFile)
 }

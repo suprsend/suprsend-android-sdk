@@ -12,21 +12,6 @@ android {
     compileSdkVersion(Deps.Android.compileSdk)
     buildToolsVersion(Deps.Android.buildToolsVersion)
 
-//    buildFeatures {
-////        dataBinding = true
-//        buildConfig = true
-//    }
-//
-//    packaging {
-//        resources {
-//            excludes += "META-INF/LICENSE-notice.md"
-//            excludes += "META-INF/LICENSE.md"
-//        }
-//    }
-//
-//    kotlinOptions {
-//        jvmTarget = "1.8"
-//    }
     defaultConfig {
         minSdkVersion(Deps.Android.minSdk)
         targetSdkVersion(Deps.Android.targetSdk)
@@ -87,29 +72,22 @@ afterEvaluate {
     val sourcesJar by tasks.creating(Jar::class) {
         archiveClassifier.set("sources")
         from(android.sourceSets.getByName("main").java.srcDirs)
-        // Kotlin sources are included in java.srcDirs for Android projects
     }
 
-    // Task to create javadoc JAR (empty for Android/Kotlin, but required by Maven Central)
+    // Empty javadoc JAR: required by Maven Central.
     val javadocJar by tasks.creating(Jar::class) {
         archiveClassifier.set("javadoc")
-        // For Android/Kotlin libraries, javadoc might be empty or minimal
-        // You can add actual javadoc generation here if needed
     }
 
     publishing {
         publications {
-            // Creates a Maven publication called "release".
             create<MavenPublication>("release") {
-                // Applies the component for the release build variant.
                 from(components["release"])
 
-                // You can then customize attributes of the publication as shown below.
                 groupId = Deps.Publication.PUBLISH_GROUP_ID
                 artifactId = Deps.Publication.PUBLISH_ARTIFACT_ID
                 version = Deps.Publication.PUBLISH_ARTIFACT_VERSION
 
-                // Add sources and javadoc artifacts
                 artifact(sourcesJar)
                 artifact(javadocJar)
 
@@ -129,9 +107,7 @@ afterEvaluate {
                             name.set(Deps.Publication.POM_DEVELOPER_NAME)
                             email.set(Deps.Publication.POM_DEVELOPER_EMAIL)
                         }
-                        // Add all other devs here...
                     }
-                    // Version control info - if you're using GitHub, follow the format as seen here
                     scm {
                         connection.set(Deps.Publication.POM_SCM_CONNECTION)
                         developerConnection.set(Deps.Publication.POM_SCM_DEV_CONNECTION)

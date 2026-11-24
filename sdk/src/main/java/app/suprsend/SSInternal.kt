@@ -48,6 +48,12 @@ internal object SSInternal {
      */
     private val refreshLock = Any()
 
+    /**
+     * Guards the push token "sending", "failed" and "synced" bookkeeping. Never held during the request itself: the
+     * request can refresh the user token, which waits for any other refresh ([refreshLock]).
+     */
+    private val pushTokenLock = Any()
+
     private const val SIGNATURE_HEADER = "x-ss-signature"
 
     /**
@@ -60,7 +66,7 @@ internal object SSInternal {
      *   synced; anyone else gets `$identify`, and if that fails the session is reset so the app can call identify again.
      */
     @WorkerThread
-    fun identity(distinctId: String, options: SuprSend.IdentifyOptions? = null): ApiResponse {
+    fun identify(distinctId: String, options: SuprSend.IdentifyOptions? = null): ApiResponse {
         if (distinctId.isBlank()) {
             return ApiResponse(
                 status = ResponseStatus.ERROR,
@@ -68,8 +74,7 @@ internal object SSInternal {
                 message = "distinctId is missing"
             )
         }
-        // Before changing the session: saved state needs the context from initialize. Without this check, reading it
-        // below threw after the user was set, leaving a session that later identify calls treated as already signed in.
+        // Checked before the session changes: the saved state read below needs the context from initialize.
         if (!::context.isInitialized) {
             return ApiResponse(
                 status = ResponseStatus.ERROR,
@@ -164,33 +169,20 @@ internal object SSInternal {
                 distinctId, eventName, properties, ignoreFilter, includeTenant = !isNotificationEvent, tenantId = tenantId
             )
 
-            // Notification events must not be dropped when the device is offline.
-            // Persist the payload locally and let EventFlushHandler retry once connectivity returns.
+            // Notification events must not be dropped offline: EventFlushHandler sends them once connectivity returns.
             if (isNotificationEvent && !NetworkInfo.isConnected()) {
-                PayloadOfflineStore.store(eventPayload)
-                Logger.i(SSConstants.TAG_SUPRSEND, "Offline - queued $eventName for later flush")
-                return ApiResponse(
-                    status = ResponseStatus.SUCCESS,
-                    message = "Internet not available, event queued for later flush"
-                )
+                return queueForLaterFlush(eventPayload, "Offline - queued $eventName for later flush")
             }
 
-            val headers = addSSSignature()
             val httpResponse = networkClient.httpCall(
                 url = "${suprSendData.host}/v2/event",
                 authorization = suprSendData.publicApiKey ?: "",
                 requestJson = eventPayload.toString(),
-                headers = headers
+                headers = requestHeaders()
             )
-            // Race condition: connectivity may have dropped mid-call. Persist the
-            // notification event so the periodic flush can still deliver it.
+            // Connectivity can drop mid-call.
             if (!httpResponse.isSuccess() && isNotificationEvent && httpResponse.errorType == ErrorType.NETWORK_ERROR) {
-                PayloadOfflineStore.store(eventPayload)
-                Logger.i(SSConstants.TAG_SUPRSEND, "Network error - queued $eventName for later flush")
-                return ApiResponse(
-                    status = ResponseStatus.SUCCESS,
-                    message = "Internet not available, event queued for later flush"
-                )
+                return queueForLaterFlush(eventPayload, "Network error - queued $eventName for later flush")
             }
             return httpResponse
         } catch (e: Exception) {
@@ -202,6 +194,14 @@ internal object SSInternal {
         }
     }
 
+    private fun queueForLaterFlush(eventPayload: JSONObject, logMessage: String): ApiResponse {
+        PayloadOfflineStore.store(eventPayload)
+        Logger.i(SSConstants.TAG_SUPRSEND, logMessage)
+        return ApiResponse(
+            status = ResponseStatus.SUCCESS,
+            message = "Internet not available, event queued for later flush"
+        )
+    }
 
     fun trackOperator(
         operator: String,
@@ -226,15 +226,14 @@ internal object SSInternal {
                 distinctId = distinctId,
                 operator = operator,
                 properties = data,
-                propertiesJA = dataJA,
-                ignoreFilter = true // filtered above
+                propertiesJA = dataJA
             )
 
             return networkClient.httpCall(
                 url = "${suprSendData.host}/v2/event",
                 authorization = suprSendData.publicApiKey ?: "",
                 requestJson = eventPayload.toString(),
-                headers = addSSSignature()
+                headers = requestHeaders()
             )
         } catch (e: Exception) {
             return ApiResponse(
@@ -249,7 +248,7 @@ internal object SSInternal {
      * Runs before each request, like `refreshExpiringUserToken` in the web and Swift SDKs. When the user token expires
      * within 30 s (or already has), asks the app's [RefreshUserToken] for a new one, passing the old token and its
      * payload. As in Swift, the new token is applied only if the user and token haven't changed meanwhile (for example
-     * a logout), through [identity]'s "same user, new token" step, which sends nothing. If the app has no new token, the
+     * a logout), through [identify]'s "same user, new token" step, which sends nothing. If the app has no new token, the
      * request still goes out with the current one and the server decides. Nothing happens without a callback, without a
      * token, or for a token that can't be decoded or has no expiry. Overlapping calls make one refresh: they wait on
      * [refreshLock] and re-check. Token values are never logged.
@@ -283,7 +282,7 @@ internal object SSInternal {
                     Logger.i(SSConstants.TAG_SUPRSEND, "The session changed while refreshing the user token; the new token isn't used")
                     return
                 }
-                identity(distinctId, SuprSend.IdentifyOptions(userToken = newToken, refreshUserToken = refreshUserToken))
+                identify(distinctId, SuprSend.IdentifyOptions(userToken = newToken, refreshUserToken = refreshUserToken))
             }
             Logger.v(SSConstants.TAG_SUPRSEND, "Got a new user token for $distinctId")
         }
@@ -326,62 +325,50 @@ internal object SSInternal {
         if (includeTenant) eventPayload.put(SSConstants.TENANT_ID, tenantId?.ifBlank { null } ?: suprSendData.tenantId ?: JSONObject.NULL)
 
         val filteredProperties = if (ignoreFilter) properties else properties.filterSSReservedKeys()
-        // We finalized to not send device properties in payload will send in header
-//        DeviceInfo.addDeviceInfoProperties(filteredProperties)
         eventPayload.put(SSConstants.PROPERTIES, filteredProperties)
 
         return eventPayload
     }
 
+    /** [properties] and [propertiesJA] go out as given: [trackOperator] has already dropped reserved keys. */
     internal fun buildOperatorPayload(
         distinctId: String,
         operator: String,
         properties: JSONObject? = null,
-        propertiesJA: JSONArray? = null,
-        ignoreFilter: Boolean = false
+        propertiesJA: JSONArray? = null
     ): JSONObject {
         val eventPayload = JSONObject()
         eventPayload.put(SSConstants.DISTINCT_ID, distinctId)
         eventPayload.put(SSConstants.INSERT_ID, UUID.randomUUID().toString())
         eventPayload.put(SSConstants.TIME, System.currentTimeMillis())
-        eventPayload.put(SSConstants.TENANT_ID, suprSendData.tenantId?: JSONObject.NULL)
+        eventPayload.put(SSConstants.TENANT_ID, suprSendData.tenantId ?: JSONObject.NULL)
         if (properties != null) {
-            eventPayload.put(operator, if (ignoreFilter) properties else properties.filterSSReservedKeys())
+            eventPayload.put(operator, properties)
         }
 
         if (propertiesJA != null) {
             if (propertiesJA.length() == 0) {
                 Logger.i(SSConstants.TAG_SUPRSEND, "In $operator properties are empty")
             }
-            eventPayload.put(operator, if (ignoreFilter) propertiesJA else propertiesJA.filterSSReservedKeys())
+            eventPayload.put(operator, propertiesJA)
         }
         return eventPayload
     }
 
-    fun addSSSignature(
-        headers: MutableMap<String, String>? = null
-    ): Map<String, String>? {
-        val headersL = headers ?: hashMapOf()
-
-        // Mirrors web SDK ApiClient.getHeaders(): the two suprsend user-agent
-        // headers ride along with every outgoing request.
+    /** Headers for every request, like the web SDK's ApiClient.getHeaders(): the two user-agent headers and the user token. */
+    fun requestHeaders(): Map<String, String>? {
+        val headers = hashMapOf<String, String>()
         suprSendData.userAgent
             ?.takeIf { it.isNotBlank() }
-            ?.let {
-                //Log.i(SSConstants.TAG_SUPRSEND, "X-Suprsend-User-Agent : $it")
-                headersL["X-Suprsend-User-Agent"] = it
-            }
+            ?.let { headers["X-Suprsend-User-Agent"] = it }
         suprSendData.clientUserAgentJson
             ?.takeIf { it.isNotBlank() }
-            ?.let {
-                //Log.i(SSConstants.TAG_SUPRSEND, "X-Suprsend-Client-User-Agent : $it")
-                headersL["X-Suprsend-Client-User-Agent"] = it
-            }
+            ?.let { headers["X-Suprsend-Client-User-Agent"] = it }
 
         // Whenever there's a user token, with or without a refresh callback, as in the web and Swift SDKs.
-        getToken()?.takeIf { it.isNotBlank() }?.let { headersL[SIGNATURE_HEADER] = it }
+        getToken()?.takeIf { it.isNotBlank() }?.let { headers[SIGNATURE_HEADER] = it }
 
-        return headersL.ifEmpty { null }
+        return headers.ifEmpty { null }
     }
 
     fun reset(unSubscribeNotification: Boolean) {
@@ -405,7 +392,6 @@ internal object SSInternal {
         }
         SDKPref.distinctId = null
     }
-
 
     fun getToken(): String? {
         return suprSendData.userToken
@@ -460,10 +446,6 @@ internal object SSInternal {
         }
         return ApiResponse(status = ResponseStatus.SUCCESS)
     }
-
-    // Guards the push token "sending", "failed" and "synced" bookkeeping. Never held during the request itself: the
-    // request can refresh the user token, which waits for any other refresh (refreshLock).
-    private val pushTokenLock = Any()
 
     /**
      * Registers this device's FCM token, from the SDK's own token fetch (initialize) and FCM's onNewToken: saves it as

@@ -19,7 +19,7 @@ import kotlinx.coroutines.runBlocking
 /**
  * Verifies that `X-Suprsend-User-Agent` and `X-Suprsend-Client-User-Agent` are
  * - computed and cached at [SuprSend.initialize] time,
- * - returned by [SSInternal.addSSSignature],
+ * - returned by [SSInternal.requestHeaders],
  * - actually shipped on outgoing event requests.
  *
  * Canonical sample UA shipped by these tests:
@@ -100,7 +100,7 @@ class SuprSendClientUserAgentHeaderTest : BaseTest() {
     }
 
     @Test
-    fun addSSSignature_emitsBothHeaders_withCanonicalValues() {
+    fun requestHeaders_emitsBothHeaders_withCanonicalValues() {
         SuprSend.initialize(
             context = context,
             publicApiKey = TestConstants.PUBLIC_API_KEY,
@@ -108,7 +108,7 @@ class SuprSendClientUserAgentHeaderTest : BaseTest() {
             host = TestConstants.SS_BASE_URL
         )
 
-        val headers = SSInternal.addSSSignature()
+        val headers = SSInternal.requestHeaders()
         assertNotNull(headers)
 
         assertEquals(
@@ -124,27 +124,6 @@ class SuprSendClientUserAgentHeaderTest : BaseTest() {
         assertEquals("android", json.getString("os"))
         assertEquals("14", json.getString("os_version"))
         assertEquals("test/device", json.getString("device_model"))
-    }
-
-    @Test
-    fun addSSSignature_preservesExistingCallerHeaders() {
-        SuprSend.initialize(
-            context = context,
-            publicApiKey = TestConstants.PUBLIC_API_KEY,
-            clientInfo = sampleClientInfo(),
-            host = TestConstants.SS_BASE_URL
-        )
-
-        val callerHeaders = mutableMapOf("X-Test" to "value")
-        val headers = SSInternal.addSSSignature(callerHeaders)
-
-        assertNotNull(headers)
-        assertEquals("value", headers!!["X-Test"])
-        assertEquals(
-            "suprsend-android-sdk/1.0.0 (kotlin/disabled; android) (test/1.0.0)",
-            headers["X-Suprsend-User-Agent"]
-        )
-        assertTrue(headers.containsKey("X-Suprsend-Client-User-Agent"))
     }
 
     @Test

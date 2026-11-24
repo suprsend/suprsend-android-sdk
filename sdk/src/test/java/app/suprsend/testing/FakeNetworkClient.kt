@@ -23,7 +23,6 @@ internal class FakeNetworkClient : NetworkClient() {
     override fun httpCall(
         url: String,
         authorization: String,
-        date: String,
         requestJson: String?,
         requestMethod: String,
         headers: Map<String, String>?

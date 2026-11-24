@@ -58,7 +58,7 @@ class SuprSend private constructor() {
      */
     @JvmSynthetic
     suspend fun identify(distinctId: String, options: IdentifyOptions? = null): ApiResponse = sdkCall {
-        SSInternal.identity(distinctId, options)
+        SSInternal.identify(distinctId, options)
     }
 
     /** Callback form of [identify]; the callback runs on the main thread. */
@@ -139,7 +139,6 @@ class SuprSend private constructor() {
         Logger.logLevel = level
     }
 
-
     companion object {
         @Volatile
         private var suprsend: SuprSend? = null
@@ -153,7 +152,7 @@ class SuprSend private constructor() {
          * Restores configuration from the last launch (public key, host). The user is not restored: as in the web and
          * Swift SDKs, only [identify] sets the user, so apps call it on every launch.
          */
-        fun initCache(){
+        fun initCache() {
             SSInternal.suprSendData.publicApiKey = SDKPref.publicKey
             initHostFromCache()
         }
@@ -190,11 +189,15 @@ class SuprSend private constructor() {
             }
         }
 
+        /**
+         * Sets up the SDK. Apps pass [appInfo]; [clientInfo] is for SuprSend's own wrapper SDKs, and when it's set
+         * [appInfo] is ignored.
+         */
         fun initialize(
             context: Context,
             publicApiKey: String,
-            appInfo: AppInfo? = null, // When clientInfo is null then will respect this app info, for client they are intended to use appInfo not clientInfo(its for internal use)
-            clientInfo: ClientInfo? = null, // If you are passing client info then send app info here will not respect app info
+            appInfo: AppInfo? = null,
+            clientInfo: ClientInfo? = null,
             host: String? = null
         ) {
             try {
@@ -207,10 +210,9 @@ class SuprSend private constructor() {
                 SDKPref.publicKey = publicApiKey
                 SSInternal.suprSendData.clientInfo = clientInfo ?: ClientInfo(appInfo = appInfo)
                 calculateUserAgentInfo()
-                // Drain any notification events queued offline; runs every 10s in the background.
                 EventFlushHandler.start()
-            }catch (e: Exception){
-                Logger.e(SSConstants.TAG_SUPRSEND,"initialize",e)
+            } catch (e: Exception) {
+                Logger.e(SSConstants.TAG_SUPRSEND, "initialize", e)
             }
         }
 
@@ -222,10 +224,7 @@ class SuprSend private constructor() {
 
         /** Switches the tenant used by later events and preference calls. Leaves the push token as it is. Null or blank clears it. */
         fun changeTenant(tenantId: String?) {
-            if (tenantId.isNullOrBlank())
-                SSInternal.suprSendData.tenantId = null
-            else
-                SSInternal.suprSendData.tenantId = tenantId
+            SSInternal.suprSendData.tenantId = tenantId?.ifBlank { null }
         }
 
         /**
@@ -251,5 +250,4 @@ class SuprSend private constructor() {
             SSInternal.suprSendData.notificationCallbackListener = notificationCallbackListener
         }
     }
-
 }

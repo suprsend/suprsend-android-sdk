@@ -256,6 +256,10 @@ change made just before logout is never sent for the next user.
 - Change: `set`, `setOnce`, `increment`, `append`, `remove` and `unset` return `VALIDATION_ERROR` "data provided is
   empty" and send nothing when no key is left (none given, or all reserved), like the web SDK. They used to send an empty
   operator (e.g. `{"$set":{}}`) and report success; `set(JSONObject())` already failed but without an error type
+- Breaking: unused public declarations are removed: `ApiResponse.toResponse()` and `app.suprsend.base.Response`,
+  `createSubUrl()`, `InBoxStyleVo` and `NotificationVo.inboxStyleVo`, `BigTextVo.title` and `contentText`,
+  `SSFirebaseMessagingService.TAG` and `NetworkType.readableName`. `NetworkClient`, `NetworkType` and `PeriodicJob`
+  are now internal
 
 2.0.0
 - Feature: JWT support on 2.0.0

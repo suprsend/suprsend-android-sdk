@@ -22,14 +22,3 @@ fun ApiResponse.assertIsSuccess() {
 fun ApiResponse.assertIsFailure() {
     Assert.assertEquals(false, isSuccess())
 }
-
-fun <T> Response<T>.assertIsFailure() {
-    Assert.assertEquals(false, isSuccess())
-}
-
-fun <T> Response<T>.assertIsSuccess() {
-    if (!isSuccess()) {
-        Assert.assertEquals("", ((this as? Response.Error)?.message + (this as? Response.Error)?.ex?.message))
-    }
-    Assert.assertEquals(true, isSuccess())
-}

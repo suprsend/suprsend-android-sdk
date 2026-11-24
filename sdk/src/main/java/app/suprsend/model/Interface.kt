@@ -1,8 +1,5 @@
 package app.suprsend.model
 
-import app.suprsend.base.Response
-import org.json.JSONObject
-
 data class ApiResponse(
     val status: ResponseStatus,
     val statusCode: Int? = null,
@@ -25,13 +22,6 @@ data class ApiResponse(
         )
     }
 }
-
-fun ApiResponse.toResponse(): Response<JSONObject> {
-    return if (this.isSuccess())
-        Response.Success(JSONObject(body ?: ""))
-    else Response.Error(ex = IllegalStateException("Something went wrong $statusCode"),message=this.message?:"")
-}
-
 
 enum class ResponseStatus {
     SUCCESS, ERROR

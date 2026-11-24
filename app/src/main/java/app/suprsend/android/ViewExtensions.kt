@@ -3,9 +3,12 @@ package app.suprsend.android
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import kotlin.math.roundToInt
@@ -43,4 +46,13 @@ fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).rou
 
 fun View.showIf(visible: Boolean) {
     visibility = if (visible) View.VISIBLE else View.GONE
+}
+
+/** Runs [action] after every edit of the text. */
+fun EditText.afterTextChanged(action: () -> Unit) {
+    addTextChangedListener(object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        override fun afterTextChanged(s: Editable?) = action()
+    })
 }
