@@ -93,7 +93,7 @@ class SuprSend private constructor() {
     @JvmSynthetic
     suspend fun track(eventName: String, properties: JSONObject? = null, options: TrackOptions? = null): ApiResponse = sdkCall {
         if (eventName.isBlank()) {
-            return@sdkCall ApiResponse(status = ResponseStatus.ERROR, errorType = ErrorType.VALIDATION_ERROR, message = "event name is missing")
+            return@sdkCall ApiResponse.error(ErrorType.VALIDATION_ERROR, "event name is missing")
         }
         SSInternal.trackEvent(eventName = eventName, properties = properties ?: JSONObject(), tenantId = options?.tenantId)
     }

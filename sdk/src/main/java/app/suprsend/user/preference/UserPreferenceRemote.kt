@@ -6,6 +6,7 @@ import app.suprsend.base.SSConstants
 import app.suprsend.log.Logger
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ErrorType
+import app.suprsend.model.ResponseError
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -89,10 +90,10 @@ internal class RemoteResult(
             val networkFailure = api.exception != null || code == null
             val serverError = UserPreferenceParser.parseError(json)
             val error = when {
-                api.errorType != null -> ResponseError(api.errorType, api.message)
+                api.error?.type != null -> api.error
                 serverError != null -> serverError
-                networkFailure -> ResponseError(ErrorType.NETWORK_ERROR, api.exception?.message ?: api.message ?: "Network request failed")
-                else -> ResponseError(ErrorType.UNKNOWN_ERROR, (json?.opt("message") as? String) ?: api.message ?: "HTTP $code")
+                networkFailure -> ResponseError(ErrorType.NETWORK_ERROR, api.exception?.message ?: api.error?.message ?: "Network request failed")
+                else -> ResponseError(ErrorType.UNKNOWN_ERROR, (json?.opt("message") as? String) ?: api.error?.message ?: "HTTP $code")
             }
             val statusCode = if (code == null && error.type == ErrorType.NETWORK_ERROR) 500 else code
             return RemoteResult(statusCode, json, error)

@@ -102,7 +102,7 @@ class HomeActivity : AppCompatActivity() {
             val response = switch.await()
             renderTenant()
             if (!response.isSuccess()) {
-                showToast(response.message ?: "Couldn't switch tenant")
+                showToast(response.error?.message ?: "Couldn't switch tenant")
                 return@launch
             }
             val tenant = currentTenant()
@@ -157,17 +157,19 @@ class HomeActivity : AppCompatActivity() {
 
     /**
      * Waits for this launch's identify first (after a restart it may still be running; if it failed, it's retried),
-     * then makes the call. SDK suspend calls are main-safe (the request runs on the SDK's thread). Toasts the result.
+     * then makes the call. SDK suspend calls are main-safe (the request runs on the SDK's thread). Toasts the result,
+     * with the reason on failure (e.g. "Token is expired" from the server, or a validation message from the SDK).
      */
     private fun runTest(action: TestAction) {
         scope.launch {
             val ready = SuprSendSession.ready()
             if (!ready.isSuccess()) {
-                showToast("${action.title} failed: ${ready.message ?: "not signed in"}")
+                showToast("${action.title} failed: ${ready.error?.message ?: "not signed in"}")
                 return@launch
             }
             val response = action.call()
-            showToast(if (response.isSuccess()) "${action.title} ok" else "${action.title} failed")
+            val reason = response.error?.message?.let { ": $it" } ?: ""
+            showToast(if (response.isSuccess()) "${action.title} ok" else "${action.title} failed$reason")
         }
     }
 

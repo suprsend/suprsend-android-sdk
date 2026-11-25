@@ -8,6 +8,7 @@ import app.suprsend.PushTokenAction
 import app.suprsend.SuprSend
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ErrorType
+import app.suprsend.model.ResponseError
 import app.suprsend.model.ResponseStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -119,9 +120,9 @@ object SuprSendSession {
         throw e
     } catch (e: Exception) {
         Log.e(SuprSendConstants.TAG, "identify failed", e)
-        ApiResponse(status = ResponseStatus.ERROR, exception = e, message = e.message ?: "identify failed")
+        ApiResponse(status = ResponseStatus.ERROR, error = ResponseError(message = e.message ?: "identify failed"), exception = e)
     }
 
     private fun notSignedIn() =
-        ApiResponse(status = ResponseStatus.ERROR, errorType = ErrorType.VALIDATION_ERROR, message = "Not signed in")
+        ApiResponse(status = ResponseStatus.ERROR, error = ResponseError(ErrorType.VALIDATION_ERROR, "Not signed in"))
 }

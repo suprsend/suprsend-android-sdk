@@ -9,7 +9,6 @@ import app.suprsend.base.sdkCall
 import app.suprsend.base.sdkCallWithCallback
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ErrorType
-import app.suprsend.model.ResponseStatus
 import app.suprsend.user.preference.Preferences
 import app.suprsend.utils.isValidEmail
 import app.suprsend.utils.isValidMobile
@@ -260,7 +259,7 @@ class User internal constructor(emitter: Emitter) {
     @JvmSynthetic
     suspend fun addFcmPush(token: String): ApiResponse = sdkCall {
         if (token.isBlank()) {
-            return@sdkCall ApiResponse(status = ResponseStatus.ERROR, errorType = ErrorType.VALIDATION_ERROR, message = "FCM token is missing")
+            return@sdkCall ApiResponse.error(ErrorType.VALIDATION_ERROR, "FCM token is missing")
         }
         SSInternal.trackOperator(
             operator = SSConstants.APPEND,
@@ -293,7 +292,7 @@ class User internal constructor(emitter: Emitter) {
     private fun channelOperation(operator: String, channel: String, value: Any): ApiResponse =
         SSInternal.trackOperator(operator = operator, properties = JSONObject().put(channel, value), ignoreFilter = true)
 
-    private fun invalid(message: String) = ApiResponse(status = ResponseStatus.ERROR, errorType = ErrorType.VALIDATION_ERROR, message = message)
+    private fun invalid(message: String) = ApiResponse.error(ErrorType.VALIDATION_ERROR, message)
 
     private companion object {
         // The same messages as the web and Swift SDKs; the value itself isn't repeated.

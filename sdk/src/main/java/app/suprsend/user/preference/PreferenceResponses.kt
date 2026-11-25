@@ -1,15 +1,8 @@
 package app.suprsend.user.preference
 
 import app.suprsend.model.ErrorType
+import app.suprsend.model.ResponseError
 import app.suprsend.model.ResponseStatus
-
-/** An error from a preferences request. */
-data class ResponseError(
-    /** Error type, e.g. validation or network. */
-    val type: ErrorType? = null,
-    /** Error message. */
-    val message: String? = null
-)
 
 /** Response carrying full preference data. */
 data class PreferenceAPIResponse(

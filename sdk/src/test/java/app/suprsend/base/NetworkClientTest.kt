@@ -75,8 +75,80 @@ class NetworkClientTest {
         assertEquals(ResponseStatus.ERROR, response.status)
         assertEquals(400, response.statusCode)
         assertEquals("bad", JSONObject(response.body!!).getString("error"))
-        assertNull(response.errorType)
+        // `error` is a string here, not the server's {type, message} object: nothing to read, but a failed response
+        // always has an error.
+        assertNotNull(response.error)
+        assertNull(response.error?.type)
+        assertNull(response.error?.message)
         assertNull(response.exception)
+    }
+
+    @Test
+    fun errorReplyCarriesTheServerTypeAndMessage() {
+        server.handler = { Reply(401, """{"status":"error","error":{"message":"Token is invalid","type":"token_invalid"}}""") }
+
+        val response = client.httpCall(url = server.url(), requestJson = "{}")
+
+        assertEquals(ResponseStatus.ERROR, response.status)
+        assertEquals(401, response.statusCode)
+        assertEquals(ErrorType.TOKEN_INVALID, response.error?.type)
+        assertEquals("Token is invalid", response.error?.message)
+        assertNull(response.exception)
+    }
+
+    @Test
+    fun serverErrorTypesMapToErrorTypes() {
+        val cases = linkedMapOf(
+            "token_expired" to ErrorType.TOKEN_EXPIRED,
+            "TOKEN_INVALID" to ErrorType.TOKEN_INVALID,
+            "validation_error" to ErrorType.VALIDATION_ERROR,
+            "permission_denied" to ErrorType.PERMISSION_DENIED,
+            "not_found" to ErrorType.NOT_FOUND,
+            "something_new" to ErrorType.UNKNOWN_ERROR,
+            // NETWORK_ERROR means no HTTP reply arrived (it queues notification events for a retry); a server can't claim it.
+            "network_error" to ErrorType.UNKNOWN_ERROR
+        )
+        cases.forEach { (wire, expected) ->
+            server.handler = { Reply(400, """{"error":{"type":"$wire","message":"m"}}""") }
+
+            val response = client.httpCall(url = server.url(), requestJson = "{}")
+
+            assertEquals(wire, expected, response.error?.type)
+            assertEquals(wire, "m", response.error?.message)
+        }
+    }
+
+    @Test
+    fun errorWithoutATypeKeepsTheMessage() {
+        server.handler = { Reply(403, """{"error":{"message":"Forbidden"}}""") }
+
+        val response = client.httpCall(url = server.url(), requestJson = "{}")
+
+        assertNull(response.error?.type)
+        assertEquals("Forbidden", response.error?.message)
+    }
+
+    @Test
+    fun nonJsonErrorReplyHasNoTypeOrMessage() {
+        server.handler = { Reply(502, "<html>Bad gateway</html>") }
+
+        val response = client.httpCall(url = server.url(), requestJson = "{}")
+
+        assertEquals(502, response.statusCode)
+        assertNotNull(response.error)
+        assertNull(response.error?.type)
+        assertNull(response.error?.message)
+        assertNull(response.exception)
+    }
+
+    @Test
+    fun successReplyIsNotReadAsAnError() {
+        server.handler = { Reply(202, """{"status":"success","error":{"type":"token_invalid","message":"x"}}""") }
+
+        val response = client.httpCall(url = server.url(), requestJson = "{}")
+
+        assertEquals(ResponseStatus.SUCCESS, response.status)
+        assertNull(response.error)
     }
 
     @Test
@@ -86,9 +158,9 @@ class NetworkClientTest {
         val response = client.httpCall(url = "http://127.0.0.1:$closedPort/v2/event", requestJson = "{}")
 
         assertEquals(ResponseStatus.ERROR, response.status)
-        assertEquals(ErrorType.NETWORK_ERROR, response.errorType)
+        assertEquals(ErrorType.NETWORK_ERROR, response.error?.type)
         assertNotNull(response.exception)
-        assertNotNull(response.message)
+        assertNotNull(response.error?.message)
     }
 
     @Test
@@ -99,7 +171,7 @@ class NetworkClientTest {
 
         val response = client.httpCall(url = server.url(), requestJson = "{}")
 
-        assertEquals(ErrorType.NETWORK_ERROR, response.errorType)
+        assertEquals(ErrorType.NETWORK_ERROR, response.error?.type)
         assertNotNull(response.exception)
         assertTrue("returned after the read timeout, not the server delay", System.currentTimeMillis() - started < 2000)
     }

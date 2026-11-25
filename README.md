@@ -58,7 +58,7 @@ lifecycleScope.launch {
     // Attribute one event to another tenant; the active tenant doesn't change.
     suprSend.track("order_placed", JSONObject(), SuprSend.TrackOptions(tenantId = "brand-b"))
     val response = suprSend.user.addEmail("user@example.com")
-    if (!response.isSuccess()) showError(response.message)
+    if (!response.isSuccess()) showError(response.error?.message)
 }
 
 // Callback form. Kotlin 1.3: pass `ResponseCallback { response -> … }` instead of a bare lambda.
@@ -105,6 +105,7 @@ is empty" and sends nothing.
 | `user.xxx(…)` (blocking) | `suspend user.xxx(…)`, same name and parameters |
 | `user.xxxAsync(…, ActionStatusCallback)` | `user.xxx(…, callback)` |
 | `ActionStatusCallback.onComplete(ApiResponse)` | `ResponseCallback<ApiResponse>.onResponse(ApiResponse)`, always on the main thread |
+| `response.errorType` / `response.message` | `response.error?.type` / `response.error?.message` (`ResponseError`, in `app.suprsend.model`) |
 
 ## Preferences
 
@@ -189,6 +190,14 @@ change made just before logout is never sent for the next user.
 - Fix: rapid edits to the same category no longer drop earlier changes
 - Fix: preference values are sent correctly on Turkish-locale devices
 - Fix: HTTP 4xx responses report their real status code instead of 500
+- Fix: when the server rejects identify, track or a user method, the response carries the server's reason, like the
+  web SDK: `error.type` (e.g. `TOKEN_INVALID`, `TOKEN_EXPIRED`, `VALIDATION_ERROR`) and `error.message` (e.g. "Token
+  is expired"). Before, there was no reason; preference calls already had it. `NETWORK_ERROR` still means no reply
+  arrived.
+- Breaking: `ApiResponse` reports failures like the preference responses and the web and Swift SDKs:
+  `error: ResponseError(type, message)` replaces `errorType` and `message`, and is set whenever `status` is `ERROR`
+  (its fields are null if the server gave no reason). `ResponseError` moved from `app.suprsend.user.preference` to
+  `app.suprsend.model`. Java: `getError().getType()` / `getError().getMessage()`.
 - Breaking: a `LoggerCallback` set with `setLogger` only receives messages at or above the `setLogLevel` level (OFF by
   default). Request and response bodies, push payloads and the FCM token are logged only at VERBOSE, and user token
   values are never logged.

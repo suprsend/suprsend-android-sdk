@@ -61,7 +61,7 @@ public class SuprSendJavaInteropTest {
         }
 
         assertNotNull(identified.get());
-        assertEquals("provided email is invalid", email.get().getMessage());
+        assertEquals("provided email is invalid", email.get().getError().getMessage());
         assertEquals(5, others.get());
         assertFalse(cancelledCalled.get());
     }

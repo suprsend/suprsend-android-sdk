@@ -1,10 +1,10 @@
 package app.suprsend.user.preference
 
-import app.suprsend.model.ErrorType
+import app.suprsend.base.ServerError
+import app.suprsend.model.ResponseError
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.util.Locale
 
 /** org.json ⇄ preference models. A bad digest schedule option or property is skipped instead of failing the response. */
 internal object UserPreferenceParser {
@@ -49,13 +49,7 @@ internal object UserPreferenceParser {
     }
 
     /** Reads the `error` object of a server error reply, if any. */
-    fun parseError(jo: JSONObject?): ResponseError? {
-        val errorJo = jo?.optObject("error") ?: return null
-        return ResponseError(
-            type = errorJo.optStringOrNull("type")?.let { errorTypeFromWire(it) },
-            message = errorJo.optStringOrNull("message")
-        )
-    }
+    fun parseError(jo: JSONObject?): ResponseError? = ServerError.fromJson(jo)
 
     fun categoryPreferenceBody(preference: PreferenceOptions, optOutChannels: List<String>?): String =
         JSONObject().apply {
@@ -174,17 +168,6 @@ internal object UserPreferenceParser {
     private fun monthDayJson(monthDay: MonthDay): JSONObject = JSONObject().apply {
         put("pos", monthDay.pos)
         monthDay.day?.let { days -> put("day", JSONArray(days.map { it.wireValue })) }
-    }
-
-    private fun errorTypeFromWire(raw: String): ErrorType = when (raw.toUpperCase(Locale.ROOT)) {
-        "VALIDATION_ERROR" -> ErrorType.VALIDATION_ERROR
-        "NETWORK_ERROR" -> ErrorType.NETWORK_ERROR
-        "PERMISSION_DENIED" -> ErrorType.PERMISSION_DENIED
-        "UNSUPPORTED_ACTION" -> ErrorType.UNSUPPORTED_ACTION
-        "TOKEN_INVALID" -> ErrorType.TOKEN_INVALID
-        "TOKEN_EXPIRED" -> ErrorType.TOKEN_EXPIRED
-        "NOT_FOUND" -> ErrorType.NOT_FOUND
-        else -> ErrorType.UNKNOWN_ERROR
     }
 
     /** Minimal JSON writer with sorted keys at every level (org.json key order is not guaranteed). */

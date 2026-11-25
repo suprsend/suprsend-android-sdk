@@ -41,7 +41,7 @@ class SuprSendTrackSetTest : BaseTest() {
         suprsend.reset(true)
         var actionStatus = suprsend.track("Home Viewed")
         Assert.assertEquals(false, actionStatus.isSuccess())
-        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.errorType)
+        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.error?.type)
         Assert.assertEquals("Distinct id is missing - trackEvent Home Viewed", actionStatus.message)
 
         //With properties
@@ -50,7 +50,7 @@ class SuprSendTrackSetTest : BaseTest() {
             put("app", "test_sdk")
         })
         Assert.assertEquals(false, actionStatus.isSuccess())
-        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.errorType)
+        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.error?.type)
         Assert.assertEquals("Distinct id is missing - trackEvent Home Viewed", actionStatus.message)
     }
 

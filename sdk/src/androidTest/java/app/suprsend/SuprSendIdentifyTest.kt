@@ -33,7 +33,7 @@ class SuprSendIdentifyTest : BaseTest() {
         suprsend.reset(true)
         val actionStatus = suprsend.identify("")
         Assert.assertEquals(ResponseStatus.ERROR, actionStatus.status)
-        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.errorType)
+        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.error?.type)
         Assert.assertEquals("distinctId is missing", actionStatus.message)
     }
 
@@ -65,7 +65,7 @@ class SuprSendIdentifyTest : BaseTest() {
         actionStatus = suprsend.identify("U2")
         Assert.assertEquals(false, actionStatus.isSuccess())
         Assert.assertEquals(ResponseStatus.ERROR, actionStatus.status)
-        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.errorType)
+        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.error?.type)
         Assert.assertEquals("User already loggedin, reset current user to login new user", actionStatus.message)
     }
 

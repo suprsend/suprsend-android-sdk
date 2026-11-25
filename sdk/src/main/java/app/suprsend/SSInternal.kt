@@ -68,29 +68,17 @@ internal object SSInternal {
     @WorkerThread
     fun identify(distinctId: String, options: SuprSend.IdentifyOptions? = null): ApiResponse {
         if (distinctId.isBlank()) {
-            return ApiResponse(
-                status = ResponseStatus.ERROR,
-                errorType = ErrorType.VALIDATION_ERROR,
-                message = "distinctId is missing"
-            )
+            return ApiResponse.error(ErrorType.VALIDATION_ERROR, "distinctId is missing")
         }
         // Checked before the session changes: the saved state read below needs the context from initialize.
         if (!::context.isInitialized) {
-            return ApiResponse(
-                status = ResponseStatus.ERROR,
-                errorType = ErrorType.VALIDATION_ERROR,
-                message = "SuprSend isn't initialized. Call SuprSend.initialize before identify"
-            )
+            return ApiResponse.error(ErrorType.VALIDATION_ERROR, "SuprSend isn't initialized. Call SuprSend.initialize before identify")
         }
 
         val generation = synchronized(sessionLock) {
             val current = suprSendData.distinctId
             if (!current.isNullOrBlank() && current != distinctId) {
-                return ApiResponse(
-                    status = ResponseStatus.ERROR,
-                    errorType = ErrorType.VALIDATION_ERROR,
-                    message = "User already loggedin, reset current user to login new user"
-                )
+                return ApiResponse.error(ErrorType.VALIDATION_ERROR, "User already loggedin, reset current user to login new user")
             }
             options?.tenantId?.let { suprSendData.tenantId = it }
             if (current == distinctId) {
@@ -137,11 +125,8 @@ internal object SSInternal {
         return apiResponse
     }
 
-    private fun notIdentifiedResponse() = ApiResponse(
-        status = ResponseStatus.ERROR,
-        errorType = ErrorType.VALIDATION_ERROR,
-        message = "User isn't authenticated. Call identify method before performing any action"
-    )
+    private fun notIdentifiedResponse() =
+        ApiResponse.error(ErrorType.VALIDATION_ERROR, "User isn't authenticated. Call identify method before performing any action")
 
     fun trackEvent(
         eventName: String,
@@ -181,26 +166,19 @@ internal object SSInternal {
                 headers = requestHeaders()
             )
             // Connectivity can drop mid-call.
-            if (!httpResponse.isSuccess() && isNotificationEvent && httpResponse.errorType == ErrorType.NETWORK_ERROR) {
+            if (!httpResponse.isSuccess() && isNotificationEvent && httpResponse.error?.type == ErrorType.NETWORK_ERROR) {
                 return queueForLaterFlush(eventPayload, "Network error - queued $eventName for later flush")
             }
             return httpResponse
         } catch (e: Exception) {
-            return ApiResponse(
-                status = ResponseStatus.ERROR,
-                message = "Events api failed due to failure",
-                exception = e
-            )
+            return ApiResponse.error(type = null, message = "Events api failed due to failure", exception = e)
         }
     }
 
     private fun queueForLaterFlush(eventPayload: JSONObject, logMessage: String): ApiResponse {
         PayloadOfflineStore.store(eventPayload)
         Logger.i(SSConstants.TAG_SUPRSEND, logMessage)
-        return ApiResponse(
-            status = ResponseStatus.SUCCESS,
-            message = "Internet not available, event queued for later flush"
-        )
+        return ApiResponse(status = ResponseStatus.SUCCESS)
     }
 
     fun trackOperator(
@@ -216,7 +194,7 @@ internal object SSInternal {
             val dataJA = if (ignoreFilter) propertiesJA else propertiesJA?.filterSSReservedKeys()
             if (!ignoreFilter && (data?.length() ?: dataJA?.length() ?: 0) == 0) {
                 Logger.i(SSConstants.TAG_SUPRSEND, "$operator: data provided is empty")
-                return ApiResponse(status = ResponseStatus.ERROR, errorType = ErrorType.VALIDATION_ERROR, message = "data provided is empty")
+                return ApiResponse.error(ErrorType.VALIDATION_ERROR, "data provided is empty")
             }
             val distinctId = suprSendData.distinctId
             if (distinctId.isNullOrBlank()) return notIdentifiedResponse()
@@ -236,11 +214,7 @@ internal object SSInternal {
                 headers = requestHeaders()
             )
         } catch (e: Exception) {
-            return ApiResponse(
-                status = ResponseStatus.ERROR,
-                message = "Operator api call failed - $operator for $properties $propertiesJA",
-                exception = e
-            )
+            return ApiResponse.error(type = null, message = "Operator api call failed - $operator for $properties $propertiesJA", exception = e)
         }
     }
 
@@ -441,7 +415,7 @@ internal object SSInternal {
             if (added?.isSuccess() != true) {
                 suprSendData.tenantId = oldTenant
                 if (action == PushTokenAction.MOVE) syncPushToken(token)
-                return added ?: ApiResponse(status = ResponseStatus.ERROR, message = "Couldn't attach the push token to tenant $newTenant")
+                return added ?: ApiResponse.error(type = null, message = "Couldn't attach the push token to tenant $newTenant")
             }
         }
         return ApiResponse(status = ResponseStatus.SUCCESS)
@@ -474,16 +448,13 @@ internal object SSInternal {
         val key = pushTokenKey(token, distinctId)
         synchronized(pushTokenLock) {
             if (SDKPref.fcmTokenSyncedKey == key) {
-                return ApiResponse(status = ResponseStatus.SUCCESS, statusCode = 200, message = "FCM token is already synced")
+                return ApiResponse(status = ResponseStatus.SUCCESS, statusCode = 200) // already synced
             }
             if (suprSendData.pushTokenSendingKey == key) {
-                return ApiResponse(status = ResponseStatus.SUCCESS, message = "FCM token is being synced")
+                return ApiResponse(status = ResponseStatus.SUCCESS) // being synced by another call
             }
             if (suprSendData.pushTokenFailedKey == key) {
-                return ApiResponse(
-                    status = ResponseStatus.ERROR,
-                    message = "FCM token sync failed earlier in this launch; it's retried on the next launch"
-                )
+                return ApiResponse.error(type = null, message = "FCM token sync failed earlier in this launch; it's retried on the next launch")
             }
             suprSendData.pushTokenSendingKey = key
         }

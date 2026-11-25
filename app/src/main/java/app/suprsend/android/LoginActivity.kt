@@ -56,7 +56,7 @@ class LoginActivity : AppCompatActivity() {
                 AppRouter.open(this@LoginActivity, Screen.HOME)
             } else {
                 setInputsEnabled(true)
-                showToast(response.message ?: "Couldn't sign in")
+                showToast(response.error?.message ?: "Couldn't sign in")
             }
         }
     }

@@ -11,6 +11,7 @@ import app.suprsend.base.launchWithCallback
 import app.suprsend.base.sdkCall
 import app.suprsend.log.Logger
 import app.suprsend.model.ErrorType
+import app.suprsend.model.ResponseError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.isActive
 

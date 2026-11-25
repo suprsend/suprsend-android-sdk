@@ -12,6 +12,7 @@ import app.suprsend.log.Logger
 import app.suprsend.log.LoggerCallback
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ErrorType
+import app.suprsend.model.ResponseError
 import app.suprsend.model.ResponseStatus
 import app.suprsend.testing.FakeNetworkClient
 import kotlinx.coroutines.runBlocking
@@ -79,8 +80,8 @@ class SuprSendUserTest {
         }
 
         assertEquals(ResponseStatus.ERROR, early.status)
-        assertEquals(ErrorType.VALIDATION_ERROR, early.errorType)
-        assertEquals("SuprSend isn't initialized. Call SuprSend.initialize before identify", early.message)
+        assertEquals(ErrorType.VALIDATION_ERROR, early.error?.type)
+        assertEquals("SuprSend isn't initialized. Call SuprSend.initialize before identify", early.error?.message)
         assertFalse("the user isn't set", suprSend.isIdentified())
         assertNull("nor the tenant", SSInternal.suprSendData.tenantId)
         assertTrue(server.requests.isEmpty())
@@ -99,7 +100,7 @@ class SuprSendUserTest {
 
         val response = suprSend.identify(String("U1".toCharArray()))
 
-        assertTrue(response.message, response.isSuccess())
+        assertTrue(response.error?.message, response.isSuccess())
         assertTrue(server.requests.isEmpty())
     }
 
@@ -123,7 +124,7 @@ class SuprSendUserTest {
 
         val response = suprSend.track("viewed")
 
-        assertEquals(ErrorType.VALIDATION_ERROR, response.errorType)
+        assertEquals(ErrorType.VALIDATION_ERROR, response.error?.type)
         assertEquals("only the failed \$identify", 1, server.requests.size)
     }
 
@@ -132,10 +133,10 @@ class SuprSendUserTest {
         suprSend.identify("U1")
 
         assertTrue(user.addEmail("a@b.c").isSuccess())
-        assertEquals("provided email is invalid", user.addEmail("nope").message)
+        assertEquals("provided email is invalid", user.addEmail("nope").error?.message)
         assertTrue(user.addSms("+14155552671").isSuccess())
         assertTrue("E.164 format only, no per-country check", user.addSms("+10000000000").isSuccess())
-        assertEquals("provided mobile number is invalid, must be as per E.164 standard", user.addSms("123").message)
+        assertEquals("provided mobile number is invalid, must be as per E.164 standard", user.addSms("123").error?.message)
         assertFalse(user.addSms("+0123").isSuccess())
         assertFalse(user.addWhatsapp("123").isSuccess())
     }
@@ -224,7 +225,7 @@ class SuprSendUserTest {
     @Test
     fun notificationEventIsQueuedWhenTheRequestFailsWithANetworkError() {
         SSInternal.suprSendData.distinctId = "U1"
-        server.handler = { ApiResponse(ResponseStatus.ERROR, 500, "", errorType = ErrorType.NETWORK_ERROR) }
+        server.handler = { ApiResponse(ResponseStatus.ERROR, 500, "", error = ResponseError(ErrorType.NETWORK_ERROR)) }
 
         val response = SSInternal.trackEvent(SSConstants.S_EVENT_NOTIFICATION_DELIVERED, JSONObject().put("id", "n1"))
 
@@ -418,7 +419,7 @@ class SuprSendUserTest {
 
         val response = user.addFcmPush("")
 
-        assertEquals(ErrorType.VALIDATION_ERROR, response.errorType)
+        assertEquals(ErrorType.VALIDATION_ERROR, response.error?.type)
         assertTrue(appends().isEmpty())
     }
 
@@ -439,7 +440,7 @@ class SuprSendUserTest {
     fun addFcmPushBeforeIdentifyIsNotKept() = runBlocking<Unit> {
         val response = user.addFcmPush("tok1")
 
-        assertEquals(ErrorType.VALIDATION_ERROR, response.errorType)
+        assertEquals(ErrorType.VALIDATION_ERROR, response.error?.type)
         assertTrue(server.requests.isEmpty())
         assertTrue("not saved", SDKPref.fcmToken.isNullOrEmpty())
 
@@ -533,8 +534,8 @@ class SuprSendUserTest {
 
         for (name in listOf("", "  ")) {
             val response = suprSend.track(name)
-            assertEquals(name, ErrorType.VALIDATION_ERROR, response.errorType)
-            assertEquals("event name is missing", response.message)
+            assertEquals(name, ErrorType.VALIDATION_ERROR, response.error?.type)
+            assertEquals("event name is missing", response.error?.message)
         }
         assertTrue("nothing sent", server.requests.isEmpty())
     }
@@ -591,7 +592,7 @@ class SuprSendUserTest {
 
         val response = suprSend.identify("U2", SuprSend.IdentifyOptions(userToken = freshJwt(2), tenantId = "T2"))
 
-        assertEquals(ErrorType.VALIDATION_ERROR, response.errorType)
+        assertEquals(ErrorType.VALIDATION_ERROR, response.error?.type)
         assertEquals("U1", suprSend.getDistinctId())
         assertEquals(freshJwt(1), SSInternal.suprSendData.userToken)
         assertEquals("T1", SSInternal.suprSendData.tenantId)
@@ -719,9 +720,9 @@ class SuprSendUserTest {
         suprSend.identify("U1")
         server.requests.clear()
 
-        assertEquals("provided email is invalid", user.addEmail("nope").message)
-        assertEquals("provided mobile number is invalid, must be as per E.164 standard", user.addSms("123").message)
-        assertEquals("data provided is empty", user.set(JSONObject()).message)
+        assertEquals("provided email is invalid", user.addEmail("nope").error?.message)
+        assertEquals("provided mobile number is invalid, must be as per E.164 standard", user.addSms("123").error?.message)
+        assertEquals("data provided is empty", user.set(JSONObject()).error?.message)
         assertTrue(server.requests.isEmpty())
     }
 
@@ -733,8 +734,8 @@ class SuprSendUserTest {
 
         val rejected = listOf(user.unset("\$email"), user.unset("ss_device_id"), user.unset(emptyList()), user.unset(listOf("\$sms", " ")))
         rejected.forEachIndexed { i, response ->
-            assertEquals("call $i", ErrorType.VALIDATION_ERROR, response.errorType)
-            assertEquals("call $i", "data provided is empty", response.message)
+            assertEquals("call $i", ErrorType.VALIDATION_ERROR, response.error?.type)
+            assertEquals("call $i", "data provided is empty", response.error?.message)
         }
         assertTrue("nothing sent", server.requests.isEmpty())
 
@@ -761,8 +762,8 @@ class SuprSendUserTest {
             user.remove(JSONObject())
         )
         responses.forEachIndexed { i, response ->
-            assertEquals("call $i", ErrorType.VALIDATION_ERROR, response.errorType)
-            assertEquals("call $i", "data provided is empty", response.message)
+            assertEquals("call $i", ErrorType.VALIDATION_ERROR, response.error?.type)
+            assertEquals("call $i", "data provided is empty", response.error?.message)
         }
         assertTrue("nothing sent", server.requests.isEmpty())
     }
@@ -873,8 +874,8 @@ class SuprSendUserTest {
         val response = sdkCall { throw IllegalStateException("boom") }
 
         assertEquals(ResponseStatus.ERROR, response.status)
-        assertEquals(ErrorType.UNKNOWN_ERROR, response.errorType)
-        assertEquals("boom", response.message)
+        assertEquals(ErrorType.UNKNOWN_ERROR, response.error?.type)
+        assertEquals("boom", response.error?.message)
     }
 
     @Test

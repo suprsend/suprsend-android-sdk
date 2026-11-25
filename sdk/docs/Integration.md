@@ -149,11 +149,19 @@ If attaching to the new tenant fails, the previous tenant is restored (`MOVE` re
 data class ApiResponse(
     val status: ResponseStatus,       // SUCCESS or ERROR
     val statusCode: Int? = null,
-    val body: String? = null,
-    val errorType: ErrorType? = null, // e.g. VALIDATION_ERROR, NETWORK_ERROR etc
-    val exception: Exception? = null,
-    val message: String? = null
+    val body: String? = null,         // the server's reply
+    val error: ResponseError? = null, // set whenever status is ERROR
+    val exception: Exception? = null  // the cause of a network failure or an unexpected exception
 ) {
     fun isSuccess(): Boolean
 }
+
+data class ResponseError(
+    val type: ErrorType? = null,      // e.g. VALIDATION_ERROR, NETWORK_ERROR, TOKEN_INVALID, TOKEN_EXPIRED
+    val message: String? = null       // e.g. "provided email is invalid", "Token is expired"
+)
 ```
+
+Preference calls return the same `error: ResponseError` in `PreferenceAPIResponse`, `CategoryAPIResponse` and
+`CategoriesAPIResponse`. `NETWORK_ERROR` means no reply arrived (offline, timeout); other types come from the SDK's
+checks or the server's reply. `type` and `message` are null when the server gave no reason.

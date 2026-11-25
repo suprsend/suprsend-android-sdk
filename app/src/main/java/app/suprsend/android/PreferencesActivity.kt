@@ -81,7 +81,7 @@ class PreferencesActivity : AppCompatActivity() {
             if (body != null) {
                 render(body)
             } else {
-                Log.e(SuprSendConstants.TAG, "[Preferences] load error: ${response?.error?.message ?: ready.message}")
+                Log.e(SuprSendConstants.TAG, "[Preferences] load error: ${response?.error?.message ?: ready.error?.message}")
                 binding.failedText.showIf(true)
             }
         }

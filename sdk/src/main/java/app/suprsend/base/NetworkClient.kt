@@ -4,6 +4,7 @@ import app.suprsend.log.LogLevel
 import app.suprsend.log.Logger
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ErrorType
+import app.suprsend.model.ResponseError
 import app.suprsend.model.ResponseStatus
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -36,12 +37,7 @@ internal open class NetworkClient {
         Logger.i(SSConstants.TAG_SUPRSEND, "$number $requestMethod $url" + if (logBodies && requestJson != null) " | request: $requestJson" else "")
         if (!NetworkInfo.isConnected()) {
             Logger.i(SSConstants.TAG_SUPRSEND, "$number -> not sent: no internet connection")
-            return ApiResponse(
-                status = ResponseStatus.ERROR,
-                statusCode = 500,
-                errorType = ErrorType.NETWORK_ERROR,
-                message = "Internet connection is not available"
-            )
+            return ApiResponse.error(ErrorType.NETWORK_ERROR, "Internet connection is not available", statusCode = 500)
         }
         var connection: HttpURLConnection? = null
         var statusCode = 500
@@ -106,13 +102,19 @@ internal open class NetworkClient {
         // Set only when no HTTP response arrived (DNS, timeout, connection reset), so callers can tell a transport
         // failure from a real HTTP 500. NETWORK_ERROR also lets notification events be queued for a retry.
         val transportFailure = if (responseReceived) null else failure
+        val responseError = when {
+            transportFailure != null -> ResponseError(ErrorType.NETWORK_ERROR, transportFailure.message ?: transportFailure.javaClass.simpleName)
+            // An error reply's own type and message, e.g. TOKEN_INVALID "Token is invalid", like the web SDK. Empty when
+            // the reply gives none, so a failed response always has an error.
+            statusCode >= 400 -> ServerError.fromBody(responseStr) ?: ResponseError()
+            else -> null
+        }
         return ApiResponse(
             status = if (statusCode >= 400) ResponseStatus.ERROR else ResponseStatus.SUCCESS,
             statusCode = statusCode,
             body = responseStr,
-            errorType = if (transportFailure != null) ErrorType.NETWORK_ERROR else null,
-            exception = transportFailure,
-            message = transportFailure?.let { it.message ?: it.javaClass.simpleName }
+            error = responseError,
+            exception = transportFailure
         )
     }
 

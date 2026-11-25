@@ -137,7 +137,7 @@ class ExampleAppSmokeTest {
         val ready = runBlocking { SuprSendSession.ready() }
 
         assertFalse(ready.isSuccess())
-        assertEquals("Not signed in", ready.message)
+        assertEquals("Not signed in", ready.error?.message)
     }
 
     /** Runs the main looper until [done] or the timeout; background work posts its results there. */
