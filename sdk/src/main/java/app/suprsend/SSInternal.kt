@@ -422,10 +422,17 @@ internal object SSInternal {
     }
 
     /**
+     * This device's FCM token as saved by [registerDeviceFcmToken], for [SuprSend.getFcmToken]. Null before initialize
+     * (reading the saved value needs the context) and when none is saved (the store returns "" then).
+     */
+    fun deviceFcmToken(): String? =
+        if (::context.isInitialized) SDKPref.fcmToken?.ifBlank { null } else null
+
+    /**
      * Registers this device's FCM token, from the SDK's own token fetch (initialize) and FCM's onNewToken: saves it as
-     * the device's token, which identify, changeTenant and reset(true) use, then syncs it for the signed-in user (see
-     * [syncPushToken]). Returns null for a blank token or when nobody is signed in; identify sends it later. The public
-     * addFcmPush and removeFcmPush only send requests and never change this token.
+     * the device's token (read with [deviceFcmToken]), which identify, changeTenant and reset(true) use, then syncs it
+     * for the signed-in user (see [syncPushToken]). Returns null for a blank token or when nobody is signed in; identify
+     * sends it later. The public addFcmPush and removeFcmPush only send requests and never change this token.
      */
     @WorkerThread
     fun registerDeviceFcmToken(token: String): ApiResponse? {

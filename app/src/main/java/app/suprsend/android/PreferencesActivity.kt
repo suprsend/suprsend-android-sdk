@@ -1,5 +1,6 @@
 package app.suprsend.android
 
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
@@ -15,6 +16,7 @@ import app.suprsend.user.preference.ChannelPreference
 import app.suprsend.user.preference.PreferenceAPIResponse
 import app.suprsend.user.preference.PreferenceData
 import app.suprsend.user.preference.PreferenceOptions
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -30,12 +32,22 @@ class PreferencesActivity : AppCompatActivity() {
     private val expandedChannels = mutableSetOf<String>()
     private var current: PreferenceData? = null
 
+    /** The options of the last load; [onStart] loads again when the saved ones differ (changed on the options screen). */
+    private var loadedWith: PreferenceRequestOptions? = null
+    private var loadJob: Job? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityPreferencesBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.header.titleText.setText(R.string.preferences_title)
         binding.header.backButton.setOnClickListener { finish() }
+        binding.header.actionButton.apply {
+            setImageResource(R.drawable.ic_settings)
+            contentDescription = getString(R.string.preference_options_title)
+            showIf(true)
+            setOnClickListener { startActivity(Intent(this@PreferencesActivity, PreferenceOptionsActivity::class.java)) }
+        }
 
         adapter = PreferenceAdapter(
             onCategoryToggle = ::updateCategory,
@@ -47,8 +59,6 @@ class PreferencesActivity : AppCompatActivity() {
         binding.preferenceList.adapter = adapter
         // No cross-fade when a row rebinds after a toggle.
         (binding.preferenceList.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
-
-        load()
     }
 
     override fun onStart() {
@@ -57,6 +67,9 @@ class PreferencesActivity : AppCompatActivity() {
         listeners += emitter.on(Emitter.Event.PREFERENCES_ERROR) { response ->
             showToast(response.error?.message ?: "Couldn't update preferences")
         }
+        // First start, or back from the options screen with new options.
+        val options = ExampleStorage.preferenceOptions(this)
+        if (options != loadedWith) load(options)
     }
 
     override fun onStop() {
@@ -70,12 +83,17 @@ class PreferencesActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun load() {
+    /** Gets the preferences with [options]; the SDK reuses them for the updates made on this screen. */
+    private fun load(options: PreferenceRequestOptions) {
+        loadedWith = options
+        loadJob?.cancel()
+        binding.preferenceList.showIf(false)
+        binding.failedText.showIf(false)
         binding.loadingProgress.showIf(true)
-        scope.launch {
+        loadJob = scope.launch {
             // Opened straight after a restart (deep link, or restored by Android): the launch identify may still be running.
             val ready = SuprSendSession.ready()
-            val response = if (ready.isSuccess()) preferences.getPreferences() else null
+            val response = if (ready.isSuccess()) preferences.getPreferences(options.toArgs()) else null
             binding.loadingProgress.showIf(false)
             val body = response?.body
             if (body != null) {

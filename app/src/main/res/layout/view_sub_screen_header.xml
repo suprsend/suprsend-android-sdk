@@ -36,6 +36,16 @@
             android:textColor="@color/label_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
+
+        <!-- Optional top-right action (the Preferences gear); hidden unless a screen shows it -->
+        <ImageView
+            android:id="@+id/actionButton"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="end|center_vertical"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="6dp"
+            android:visibility="gone" />
     </FrameLayout>
 
     <View

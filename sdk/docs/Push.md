@@ -125,6 +125,7 @@ class AppFirebaseMessagingService : FirebaseMessagingService() {
 | Detect Suprsend payload       | `remoteMessage.isSuprSendRemoteMessage()`                          | Checks for `supr_send_n_pl` in `RemoteMessage.data`                                      |
 | Render Suprsend UI            | `SSNotificationHelper.showFCMNotification(context, remoteMessage)` | Initializes SDK context if needed; no-op if the message is not a Suprsend payload        |
 | Register FCM token (rotation) | `user.addFcmPush(token, callback)` in `onNewToken`                 | Sends the token for the signed-in user. The device token is fetched by the SDK on `initialize()` |
+| Read the device's FCM token   | `SuprSend.getInstance().getFcmToken()`                             | The token the SDK saved on `initialize()`; with your own service, rotations are saved on the next `initialize()`. Null until Firebase returns one |
 | Track notification tap        | `SuprSend.getInstance().notificationClicked(...)`                  | After the user opens a Suprsend notification                                             |
 
 ---

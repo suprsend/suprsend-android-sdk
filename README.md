@@ -187,6 +187,8 @@ change made just before logout is never sent for the next user.
 - Feature: digest schedule options and category properties. `Category.digestScheduleOptions` lists the schedules the
   user can choose (from `digest_schedule_options`); the active one has `isUserSelected`, else `isDefault`. `interval`
   is null for the instantly schedule. `Category.properties` is a list, one entry per property.
+- Feature: `getFcmToken()` returns this device's FCM token as the SDK saved it (the one identify, changeTenant and
+  `reset(true)` use), or null before initialize or before Firebase returns one. Reading it sends nothing.
 - Fix: rapid edits to the same category no longer drop earlier changes
 - Fix: preference values are sent correctly on Turkish-locale devices
 - Fix: HTTP 4xx responses report their real status code instead of 500

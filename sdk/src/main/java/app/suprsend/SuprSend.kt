@@ -79,6 +79,18 @@ class SuprSend private constructor() {
     }
 
     /**
+     * This device's FCM token as the SDK saved it: fetched on [initialize] and updated by `SSFirebaseMessagingService`
+     * when FCM rotates it. It's the token identify, [changeTenant] and `reset(true)` add and remove for the user.
+     *
+     * Null before [initialize], before Firebase returns the first token on a fresh install, and without Firebase. It
+     * doesn't depend on who is signed in, is kept after logout, and doesn't tell whether the token is attached to the
+     * current user or tenant. With your own `FirebaseMessagingService` instead of `SSFirebaseMessagingService`, a
+     * rotated token is saved here only on the next [initialize]. Reads the saved value and sends nothing; safe on the
+     * main thread.
+     */
+    fun getFcmToken(): String? = SSInternal.deviceFcmToken()
+
+    /**
      * Optional arguments for [track], like the web SDK's track options. [tenantId] attributes this one event to a
      * tenant; the active tenant (from identify or changeTenant) doesn't change.
      */

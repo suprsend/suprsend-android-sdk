@@ -110,6 +110,14 @@ public class SuprSendJavaInteropTest {
     }
 
     /** Nobody signed in, requests going to a fresh fake server. */
+    @Test
+    public void fcmTokenGetterWorksFromJava() throws InterruptedException {
+        signedOut();
+        SSInternal.INSTANCE.registerDeviceFcmToken("tokJ"); // nobody signed in: saved, nothing sent
+
+        assertEquals("tokJ", SuprSend.Companion.getInstance().getFcmToken());
+    }
+
     private static FakeNetworkClient signedOut() throws InterruptedException {
         SSInternal.INSTANCE.setContext(RuntimeEnvironment.getApplication());
         FakeNetworkClient server = new FakeNetworkClient();

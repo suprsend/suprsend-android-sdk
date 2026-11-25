@@ -45,6 +45,11 @@
             android:name=".PreferencesActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".PreferenceOptionsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- SuprSend push: shows notifications and syncs the FCM token -->
         <service
             android:name="app.suprsend.fcm.SSFirebaseMessagingService"

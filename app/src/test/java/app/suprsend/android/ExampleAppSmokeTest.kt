@@ -16,11 +16,15 @@ import app.suprsend.user.preference.ChannelPreference
 import app.suprsend.user.preference.PreferenceData
 import app.suprsend.user.preference.PreferenceOptions.OPT_IN
 import app.suprsend.user.preference.PreferenceOptions.OPT_OUT
+import app.suprsend.user.preference.PreferenceTags
+import app.suprsend.user.preference.Preferences
 import app.suprsend.user.preference.Section
 import kotlinx.coroutines.runBlocking
+import org.json.JSONException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -130,6 +134,106 @@ class ExampleAppSmokeTest {
 
         assertNull(ExampleStorage.distinctId(app))
         assertEquals(LoginActivity::class.java.name, shadowOf(app).nextStartedActivity.component?.className)
+    }
+
+    @Test
+    fun logoutClearsPreferenceOptions() {
+        ExampleStorage.saveUser(app, "user-1", "acme", enableUserToken = false)
+        ExampleStorage.savePreferenceOptions(app, PreferenceRequestOptions("acme", false, "news", "fr"))
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+
+        activity.findViewById<View>(R.id.logoutButton).performClick()
+        waitUntil { SuprSendSession.logoutInProgress == null }
+
+        assertEquals(PreferenceRequestOptions(), ExampleStorage.preferenceOptions(app))
+    }
+
+    @Test
+    fun defaultPreferenceOptionsSendNoArguments() {
+        val options = ExampleStorage.preferenceOptions(app)
+
+        assertEquals(PreferenceRequestOptions(), options)
+        assertEquals(Preferences.Args(tenantId = null, showOptOutChannels = true, tags = null, locale = null), options.toArgs())
+    }
+
+    @Test
+    fun preferenceTagsParse() {
+        assertNull(PreferenceRequestOptions.parseTags(null))
+        assertNull(PreferenceRequestOptions.parseTags("   "))
+        assertEquals(PreferenceTags.StringValue("news"), PreferenceRequestOptions.parseTags(" news "))
+        assertEquals(
+            PreferenceTags.DictionaryValue(mapOf("or" to listOf("a", "b"), "nested" to mapOf("on" to true, "none" to null))),
+            PreferenceRequestOptions.parseTags("""{"or": ["a", "b"], "nested": {"on": true, "none": null}}""")
+        )
+        assertThrows(JSONException::class.java) { PreferenceRequestOptions.parseTags("{bad") }
+    }
+
+    @Test
+    fun preferenceOptionsSubmitSavesAndPrefills() {
+        val controller = Robolectric.buildActivity(PreferenceOptionsActivity::class.java).setup()
+        val activity = controller.get()
+        assertTrue("defaults to on", activity.findViewById<SwitchCompat>(R.id.showOptOutSwitch).isChecked)
+
+        activity.findViewById<EditText>(R.id.tenantIdInput).setText(" acme ")
+        activity.findViewById<SwitchCompat>(R.id.showOptOutSwitch).isChecked = false
+        activity.findViewById<EditText>(R.id.tagsInput).setText("""{"or": ["a"]}""")
+        activity.findViewById<EditText>(R.id.localeInput).setText("fr")
+        activity.findViewById<View>(R.id.submitButton).performClick()
+
+        val saved = PreferenceRequestOptions("acme", false, """{"or": ["a"]}""", "fr")
+        assertEquals(saved, ExampleStorage.preferenceOptions(app))
+        assertTrue(activity.isFinishing)
+
+        val reopened = Robolectric.buildActivity(PreferenceOptionsActivity::class.java).setup().get()
+        assertEquals("acme", reopened.findViewById<EditText>(R.id.tenantIdInput).text.toString())
+        assertFalse(reopened.findViewById<SwitchCompat>(R.id.showOptOutSwitch).isChecked)
+        assertEquals("""{"or": ["a"]}""", reopened.findViewById<EditText>(R.id.tagsInput).text.toString())
+        assertEquals("fr", reopened.findViewById<EditText>(R.id.localeInput).text.toString())
+    }
+
+    @Test
+    fun preferenceOptionsRejectInvalidTagsJson() {
+        val activity = Robolectric.buildActivity(PreferenceOptionsActivity::class.java).setup().get()
+        activity.findViewById<EditText>(R.id.localeInput).setText("fr")
+        activity.findViewById<EditText>(R.id.tagsInput).setText("{bad")
+        activity.findViewById<View>(R.id.submitButton).performClick()
+
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.tagsErrorText).visibility)
+        assertFalse(activity.isFinishing)
+        assertEquals("nothing saved", PreferenceRequestOptions(), ExampleStorage.preferenceOptions(app))
+
+        activity.findViewById<EditText>(R.id.tagsInput).setText("{}")
+        assertEquals("hidden once edited", View.GONE, activity.findViewById<View>(R.id.tagsErrorText).visibility)
+    }
+
+    @Test
+    fun preferencesGearOpensOptions() {
+        val activity = Robolectric.buildActivity(PreferencesActivity::class.java).setup().get()
+        val gear = activity.findViewById<View>(R.id.actionButton)
+
+        assertEquals(View.VISIBLE, gear.visibility)
+        gear.performClick()
+        assertEquals(PreferenceOptionsActivity::class.java.name, shadowOf(app).nextStartedActivity.component?.className)
+    }
+
+    @Test
+    fun preferencesReloadOnlyWhenOptionsChange() {
+        // Nobody signed in, so every load ends in the failed text.
+        val controller = Robolectric.buildActivity(PreferencesActivity::class.java).setup()
+        val failedText = controller.get().findViewById<View>(R.id.failedText)
+        waitUntil { failedText.visibility == View.VISIBLE }
+        assertEquals("first start loads", View.VISIBLE, failedText.visibility)
+
+        // Hidden by hand: only another load shows it again.
+        failedText.showIf(false)
+        controller.pause().stop().restart().start().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("same options: no reload", View.GONE, failedText.visibility)
+
+        ExampleStorage.savePreferenceOptions(app, PreferenceRequestOptions(locale = "fr"))
+        controller.pause().stop().restart().start().resume()
+        waitUntil { failedText.visibility == View.VISIBLE }
+        assertEquals("new options: reloads", View.VISIBLE, failedText.visibility)
     }
 
     @Test

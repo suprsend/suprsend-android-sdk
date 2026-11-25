@@ -37,4 +37,18 @@
     <string name="preferences_required">Required</string>
     <string name="preferences_required_help">Allow only important notifications related to account and security settings</string>
     <string name="preferences_no_data">No Data</string>
+
+    <string name="preference_options_title">Preference options</string>
+    <string name="preference_options_subtitle">Arguments for getPreferences. Saved until you log out; updates reuse them.</string>
+    <string name="preference_options_tenant_id">TENANT ID</string>
+    <string name="preference_options_tenant_hint">Empty: the active tenant</string>
+    <string name="preference_options_show_opt_out">Show opt-out channels</string>
+    <string name="preference_options_show_opt_out_hint">Include the channels the user has opted out of.</string>
+    <string name="preference_options_tags">TAGS</string>
+    <string name="preference_options_tags_hint">e.g. marketing, or {\"key\": \"value\"}</string>
+    <string name="preference_options_tags_help">Plain text is sent as is; a JSON object is sent as a map.</string>
+    <string name="preference_options_tags_invalid">Tags start with \"{\" but aren\'t a valid JSON object.</string>
+    <string name="preference_options_locale">LOCALE</string>
+    <string name="preference_options_locale_hint">e.g. fr</string>
+    <string name="preference_options_submit">Submit</string>
 </resources>

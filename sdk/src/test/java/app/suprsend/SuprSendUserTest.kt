@@ -355,6 +355,40 @@ class SuprSendUserTest {
     }
 
     @Test
+    fun getFcmTokenReturnsTheSavedDeviceToken() = runBlocking<Unit> {
+        assertNull("nothing saved yet: null, not \"\"", suprSend.getFcmToken())
+
+        SSInternal.registerDeviceFcmToken("tok1") // the FCM fetch in initialize, before anyone signs in
+        assertEquals("tok1", suprSend.getFcmToken())
+
+        suprSend.identify("U1", SuprSend.IdentifyOptions(tenantId = "T1"))
+        assertEquals("tok1", suprSend.getFcmToken())
+
+        suprSend.reset(true)
+        assertEquals("kept after logout", "tok1", suprSend.getFcmToken())
+
+        SSInternal.registerDeviceFcmToken("tok2") // FCM rotated it
+        relaunch()
+        val sent = server.requests.size
+        assertEquals("tok2", suprSend.getFcmToken())
+        assertEquals("reading it sends nothing", sent, server.requests.size)
+    }
+
+    @Test
+    fun getFcmTokenBeforeInitializeIsNull() {
+        SSInternal.registerDeviceFcmToken("tok1")
+        val contextField = SSInternal::class.java.getDeclaredField("context").apply { isAccessible = true }
+        val context = contextField.get(null)
+        contextField.set(null, null) // as before SuprSend.initialize
+        try {
+            assertNull(suprSend.getFcmToken())
+        } finally {
+            contextField.set(null, context)
+        }
+        assertEquals("tok1", suprSend.getFcmToken())
+    }
+
+    @Test
     fun identifyingTheSignedInUserAgainSendsNothing() = runBlocking<Unit> {
         suprSend.identify("U1", SuprSend.IdentifyOptions(tenantId = "T1"))
         SSInternal.registerDeviceFcmToken("tok1")
