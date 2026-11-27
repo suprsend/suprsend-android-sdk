@@ -143,7 +143,7 @@ object SSNotificationHelper {
                 put("is_silent_push", rawNotification.silentPush)
             }
             launchOnSdk("notificationDelivered") {
-                SuprSend.getInstance().track(SSConstants.S_EVENT_NOTIFICATION_DELIVERED, deliveredProperties)
+                SuprSend.shared.track(SSConstants.S_EVENT_NOTIFICATION_DELIVERED, deliveredProperties)
             }
 
             if (rawNotification.silentPush) {

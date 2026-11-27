@@ -70,7 +70,7 @@ As in the web and Swift SDKs:
 
 ```kotlin
 // suspend form, safe to call from the main thread
-val response = SuprSend.getInstance().identify(
+val response = SuprSend.shared.identify(
     distinctId = "YOUR_USER_ID",
     options = SuprSend.IdentifyOptions(
         userToken = userTokenData,   // when enhanced security mode is on
@@ -81,14 +81,14 @@ val response = SuprSend.getInstance().identify(
 )
 
 // callback form; the callback runs on the main thread
-SuprSend.getInstance().identify("YOUR_USER_ID", options, ResponseCallback { response -> })
+SuprSend.shared.identify("YOUR_USER_ID", options, ResponseCallback { response -> })
 ```
 
 ```java
 // Java: always call complete, with null if there's no new token; requests that need the token wait until you do.
 RefreshUserTokenCallback refresher = (oldUserToken, tokenPayload, completion) ->
         yourBackend.getSubscriberJwt("YOUR_USER_ID", completion::complete);
-SuprSend.Companion.getInstance().identify("YOUR_USER_ID",
+SuprSend.getShared().identify("YOUR_USER_ID",
         new SuprSend.IdentifyOptions(userTokenData, "YOUR_TENANT_ID", refresher), response -> { });
 ```
 
@@ -104,7 +104,7 @@ SuprSend.Companion.getInstance().identify("YOUR_USER_ID",
 Returns true once `identify` has succeeded in this launch (the SDK doesn't restore the user on launch). To also require a userToken, pass `checkUserToken = true`.
 
 ```kotlin
-SuprSend.getInstance().isIdentified(checkUserToken = true)
+SuprSend.shared.isIdentified(checkUserToken = true)
 ```
 
 ### 3. Reset user
@@ -113,10 +113,10 @@ This will remove user data from SuprSend instance. This is usually called on log
 
 ```kotlin
 // suspend form
-SuprSend.getInstance().reset(unSubscribeNotification = true)
+SuprSend.shared.reset(unSubscribeNotification = true)
 
 // callback form
-SuprSend.getInstance().reset(true, ResponseCallback { response -> })
+SuprSend.shared.reset(true, ResponseCallback { response -> })
 ```
 
 | Params                  | Description                                                            |
@@ -128,16 +128,13 @@ SuprSend.getInstance().reset(true, ResponseCallback { response -> })
 Switch the active tenant of the identified user. Later events and preference calls use the new tenant.
 
 ```kotlin
-// the push token stays where it is
-SuprSend.changeTenant("YOUR_TENANT_ID")
-
-// also decide what happens to this device's push token (suspend form; a callback form takes a ResponseCallback)
-val response = SuprSend.changeTenant("YOUR_TENANT_ID", PushTokenAction.MOVE)
+// suspend form; a callback form takes a ResponseCallback as the last argument
+val response = SuprSend.shared.changeTenant("YOUR_TENANT_ID", PushTokenAction.MOVE)
 ```
 
 | PushTokenAction | What happens to this device's push token                         |
 | --------------- | ---------------------------------------------------------------- |
-| `NONE`          | Stays attached to the current tenant (same as `changeTenant(id)`) |
+| `NONE`          | Stays attached to the current tenant; only the tenant changes     |
 | `COPY`          | Also attached to the new tenant; stays on the current one         |
 | `MOVE`          | Detached from the current tenant, then attached to the new one    |
 

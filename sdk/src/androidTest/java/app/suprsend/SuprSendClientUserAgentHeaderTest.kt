@@ -147,7 +147,7 @@ class SuprSendClientUserAgentHeaderTest : BaseTest() {
         SSInternal.networkClient = networkClient
         SuprSend.setRefreshUserToken(null)
 
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
 
         // First call drives the $identify event - reset the slot to focus on the next event.

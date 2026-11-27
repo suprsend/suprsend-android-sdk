@@ -37,7 +37,7 @@ class SuprSendTrackSetTest : BaseTest() {
             host = "https://collector-staging.suprsend.workers.dev"
         )
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.track("Home Viewed")
         Assert.assertEquals(false, actionStatus.isSuccess())
@@ -72,7 +72,7 @@ class SuprSendTrackSetTest : BaseTest() {
         )
         SSInternal.networkClient = networkClient
         SuprSend.setRefreshUserToken(null)
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -107,7 +107,7 @@ class SuprSendTrackSetTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -148,7 +148,7 @@ class SuprSendTrackSetTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -195,7 +195,7 @@ class SuprSendTrackSetTest : BaseTest() {
             host = "https://collector-staging.suprsend.workers.dev"
         )
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -227,7 +227,7 @@ class SuprSendTrackSetTest : BaseTest() {
             host = "https://collector-staging.suprsend.workers.dev"
         )
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -262,7 +262,7 @@ class SuprSendTrackSetTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -304,7 +304,7 @@ class SuprSendTrackSetTest : BaseTest() {
         )
         SSInternal.networkClient = networkClient
         SuprSend.setRefreshUserToken(null)
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success

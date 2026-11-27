@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicReference
 class ChangeTenantTest {
 
     private lateinit var server: FakeNetworkClient
-    private val suprSend get() = SuprSend.getInstance()
+    private val suprSend get() = SuprSend.shared
     private val tenant get() = SSInternal.suprSendData.tenantId
 
     @Before
@@ -43,7 +43,7 @@ class ChangeTenantTest {
     fun noneOnlySwitchesTheTenant() = runBlocking<Unit> {
         signedInWithToken()
 
-        assertTrue(SuprSend.changeTenant("T2", PushTokenAction.NONE).isSuccess())
+        assertTrue(suprSend.changeTenant("T2", PushTokenAction.NONE).isSuccess())
 
         assertEquals("T2", tenant)
         assertTrue(server.requests.isEmpty())
@@ -53,7 +53,7 @@ class ChangeTenantTest {
     fun copyAttachesTheTokenToTheNewTenant() = runBlocking<Unit> {
         signedInWithToken()
 
-        assertTrue(SuprSend.changeTenant("T2", PushTokenAction.COPY).isSuccess())
+        assertTrue(suprSend.changeTenant("T2", PushTokenAction.COPY).isSuccess())
 
         assertEquals("T2", tenant)
         assertEquals(listOf("append:T2"), operations())
@@ -63,7 +63,7 @@ class ChangeTenantTest {
     fun moveDetachesFromTheOldTenantThenAttachesToTheNew() = runBlocking<Unit> {
         signedInWithToken()
 
-        assertTrue(SuprSend.changeTenant("T2", PushTokenAction.MOVE).isSuccess())
+        assertTrue(suprSend.changeTenant("T2", PushTokenAction.MOVE).isSuccess())
 
         assertEquals("T2", tenant)
         assertEquals(listOf("remove:T1", "append:T2"), operations())
@@ -76,7 +76,7 @@ class ChangeTenantTest {
         assertTrue(suprSend.user.removeFcmPush("sample").isSuccess())
         server.requests.clear()
 
-        assertTrue(SuprSend.changeTenant("T2", PushTokenAction.MOVE).isSuccess())
+        assertTrue(suprSend.changeTenant("T2", PushTokenAction.MOVE).isSuccess())
 
         assertEquals(listOf("remove:T1", "append:T2"), operations())
         val tokens = server.requests.map { request ->
@@ -91,7 +91,7 @@ class ChangeTenantTest {
         signedInWithToken()
         server.handler = { if (operation(it) == "remove:T1") FakeNetworkClient.status(500, "{}") else FakeNetworkClient.ok("{}") }
 
-        assertFalse(SuprSend.changeTenant("T2", PushTokenAction.MOVE).isSuccess())
+        assertFalse(suprSend.changeTenant("T2", PushTokenAction.MOVE).isSuccess())
 
         assertEquals("T1", tenant)
         assertEquals(listOf("remove:T1"), operations())
@@ -102,7 +102,7 @@ class ChangeTenantTest {
         signedInWithToken()
         server.handler = { if (operation(it) == "append:T2") FakeNetworkClient.status(500, "{}") else FakeNetworkClient.ok("{}") }
 
-        assertFalse(SuprSend.changeTenant("T2", PushTokenAction.COPY).isSuccess())
+        assertFalse(suprSend.changeTenant("T2", PushTokenAction.COPY).isSuccess())
 
         assertEquals("T1", tenant)
         assertEquals(listOf("append:T2"), operations())
@@ -113,7 +113,7 @@ class ChangeTenantTest {
         signedInWithToken()
         server.handler = { if (operation(it) == "append:T2") FakeNetworkClient.status(500, "{}") else FakeNetworkClient.ok("{}") }
 
-        assertFalse(SuprSend.changeTenant("T2", PushTokenAction.MOVE).isSuccess())
+        assertFalse(suprSend.changeTenant("T2", PushTokenAction.MOVE).isSuccess())
 
         assertEquals("T1", tenant)
         assertEquals(listOf("remove:T1", "append:T2", "append:T1"), operations())
@@ -123,17 +123,17 @@ class ChangeTenantTest {
     fun retryAfterAFailedCopyInTheSameLaunchSendsAgain() = runBlocking<Unit> {
         signedInWithToken()
         server.handler = { if (operation(it) == "append:T2") FakeNetworkClient.status(500, "{}") else FakeNetworkClient.ok("{}") }
-        assertFalse(SuprSend.changeTenant("T2", PushTokenAction.COPY).isSuccess())
+        assertFalse(suprSend.changeTenant("T2", PushTokenAction.COPY).isSuccess())
 
         server.handler = { FakeNetworkClient.ok("{}") }
-        assertTrue(SuprSend.changeTenant("T2", PushTokenAction.COPY).isSuccess())
+        assertTrue(suprSend.changeTenant("T2", PushTokenAction.COPY).isSuccess())
 
         assertEquals(listOf("append:T2", "append:T2"), operations())
     }
 
     @Test
     fun beforeIdentifyTheTenantSwitchesWithoutRequests() = runBlocking<Unit> {
-        assertTrue(SuprSend.changeTenant("T2", PushTokenAction.MOVE).isSuccess())
+        assertTrue(suprSend.changeTenant("T2", PushTokenAction.MOVE).isSuccess())
 
         assertEquals("T2", tenant)
         assertTrue(server.requests.isEmpty())
@@ -143,7 +143,7 @@ class ChangeTenantTest {
     fun sameTenantSendsNothing() = runBlocking<Unit> {
         signedInWithToken()
 
-        assertTrue(SuprSend.changeTenant("T1", PushTokenAction.MOVE).isSuccess())
+        assertTrue(suprSend.changeTenant("T1", PushTokenAction.MOVE).isSuccess())
 
         assertTrue(server.requests.isEmpty())
     }
@@ -153,7 +153,7 @@ class ChangeTenantTest {
         suprSend.identify("U1", SuprSend.IdentifyOptions(tenantId = "T1"))
         server.requests.clear()
 
-        assertTrue(SuprSend.changeTenant("T2", PushTokenAction.COPY).isSuccess())
+        assertTrue(suprSend.changeTenant("T2", PushTokenAction.COPY).isSuccess())
 
         assertEquals("T2", tenant)
         assertTrue(server.requests.isEmpty())
@@ -163,7 +163,7 @@ class ChangeTenantTest {
     fun blankTenantClearsIt() = runBlocking<Unit> {
         signedInWithToken()
 
-        assertTrue(SuprSend.changeTenant("  ", PushTokenAction.NONE).isSuccess())
+        assertTrue(suprSend.changeTenant("  ", PushTokenAction.NONE).isSuccess())
 
         assertNull(tenant)
     }
@@ -173,7 +173,7 @@ class ChangeTenantTest {
         signedInWithToken()
         val result = AtomicReference<Pair<ApiResponse, Boolean>>()
 
-        SuprSend.changeTenant("T2", PushTokenAction.COPY, ResponseCallback { response ->
+        suprSend.changeTenant("T2", PushTokenAction.COPY, ResponseCallback { response ->
             result.set(response to (Looper.myLooper() == Looper.getMainLooper()))
         })
         val deadline = System.currentTimeMillis() + 3000

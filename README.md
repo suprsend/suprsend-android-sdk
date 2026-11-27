@@ -45,7 +45,7 @@ from the callback. Cancelling (the coroutine or the `Cancellable`) skips the res
 is still sent.
 
 ```kotlin
-val suprSend = SuprSend.getInstance()
+val suprSend = SuprSend.shared
 
 lifecycleScope.launch {
     suprSend.identify("user-1", SuprSend.IdentifyOptions(
@@ -70,7 +70,7 @@ lifecycleScope.launch { suprSend.reset(unSubscribeNotification = true) }
 
 ```java
 // Java: calls run in parallel, so make the calls that need the user from identify's callback.
-SuprSend suprSend = SuprSend.Companion.getInstance();
+SuprSend suprSend = SuprSend.getShared();
 // Called when the token expires within 30 s. Always call complete, with null if there's no new token.
 RefreshUserTokenCallback refresher = (oldUserToken, tokenPayload, completion) ->
         backend.fetchUserToken("user-1", completion::complete);
@@ -94,6 +94,9 @@ is empty" and sends nothing.
 
 | 2.x | 3.0 |
 |---|---|
+| `SuprSend.getInstance()` (Java: `SuprSend.Companion.getInstance()`) | `SuprSend.shared` (Java: `SuprSend.getShared()`) |
+| `SuprSend.getInstance().setLogLevel(level)` | `SuprSend.setLogLevel(level)` (Java: `SuprSend.Companion.setLogLevel(level)`), next to `setLogger` |
+| `SuprSend.changeTenant(tenantId)` | `SuprSend.shared.changeTenant(tenantId, PushTokenAction.NONE)` (`suspend`, or with a callback) |
 | `identify(distinctId, userToken, tenantId, refreshUserToken)` (blocking, `@WorkerThread`) | `suspend identify(distinctId, IdentifyOptions(userToken, tenantId, refreshUserToken))` |
 | `identityAsync(…, ActionStatusCallback)` | `identify(distinctId, options, callback)` |
 | `RefreshUserTokenCallback.getToken(distinctId): String` (blocking) | Kotlin: `IdentifyOptions(refreshUserToken = { oldUserToken, tokenPayload -> … })`, a `suspend` lambda returning the new token or null. Java: `RefreshUserTokenCallback.refresh(oldUserToken, tokenPayload, completion)` |
@@ -112,8 +115,8 @@ is empty" and sends nothing.
 Preferences work like the Swift and web SDKs (`v1/user/{distinct_id}/preference/` APIs).
 
 ```kotlin
-val preferences = SuprSend.getInstance().user.preferences
-val emitter = SuprSend.getInstance().emitter
+val preferences = SuprSend.shared.user.preferences
+val emitter = SuprSend.shared.emitter
 
 // Suspend form: safe to call from the main thread, the request runs on Dispatchers.IO.
 lifecycleScope.launch {
@@ -146,7 +149,7 @@ app uses, or none.
 
 ```java
 // Java
-Preferences preferences = SuprSend.Companion.getInstance().getUser().getPreferences();
+Preferences preferences = SuprSend.getShared().getUser().getPreferences();
 Cancellable request = preferences.getPreferences(response -> render(response.getBody()));
 // later, e.g. in onDestroy(): request.cancel();
 ```
@@ -179,6 +182,15 @@ change made just before logout is never sent for the next user.
 
 ```
 3.0.0
+- Breaking: `SuprSend.getInstance()` is replaced by the `SuprSend.shared` property (Java: `SuprSend.getShared()`, no
+  `Companion` needed), like `Courier.shared` / `Knock.shared`
+- Breaking: `setLogLevel` moved from the instance to the class, next to `setLogger`: `SuprSend.setLogLevel(level)`
+- Breaking: `changeTenant` is an instance method with one form, `SuprSend.shared.changeTenant(tenantId, pushTokenAction)`
+  (`suspend`, or with a callback). The class-level `SuprSend.changeTenant(tenantId)` is removed; use `PushTokenAction.NONE`
+  for the same result
+- Breaking: `SuprSend.initCache()` is internal. `initialize` already restores the saved public key and host
+- Breaking: the `initialize(context, host)` overload (no API key) is internal; apps call
+  `initialize(context, publicApiKey, appInfo, clientInfo, host)`
 - Breaking: preferences API rewritten for parity with the Swift SDK (see "Migrating from 2.x")
 - Breaking: identify, track, reset and user methods are `suspend` functions plus callback overloads; the blocking
   methods, `…Async` methods and `ActionStatusCallback` are removed. `identify` takes `IdentifyOptions`.

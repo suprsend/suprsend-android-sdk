@@ -26,8 +26,8 @@ class PreferencesActivity : AppCompatActivity() {
     private lateinit var binding: ActivityPreferencesBinding
     private lateinit var adapter: PreferenceAdapter
     private val scope = MainScope()
-    private val preferences get() = SuprSend.getInstance().user.preferences
-    private val emitter get() = SuprSend.getInstance().emitter
+    private val preferences get() = SuprSend.shared.user.preferences
+    private val emitter get() = SuprSend.shared.emitter
     private val listeners = mutableListOf<Emitter.Listener>()
     private val expandedChannels = mutableSetOf<String>()
     private var current: PreferenceData? = null

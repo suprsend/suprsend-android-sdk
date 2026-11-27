@@ -38,7 +38,7 @@ class PreferenceJWTTokenExpiredTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
 
-        suprSend = SuprSend.getInstance()
+        suprSend = SuprSend.shared
         preferences = suprSend.user.preferences
         every {
             networkClient.httpCall(

@@ -29,7 +29,7 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("")
         Assert.assertEquals(ResponseStatus.ERROR, actionStatus.status)
@@ -57,7 +57,7 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("U1")
         Assert.assertEquals(true, actionStatus.isSuccess())
@@ -95,7 +95,7 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("1231")
         Assert.assertEquals(false, actionStatus.isSuccess())
@@ -128,7 +128,7 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess())
@@ -153,7 +153,7 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("1231")
         Assert.assertEquals(false, actionStatus.isSuccess())
@@ -184,7 +184,7 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("1231")
         actionStatus.assertMessageId()

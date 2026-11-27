@@ -26,7 +26,7 @@ class SuprSendJWTOffTest : BaseTest() {
             host = "https://collector-staging.suprsend.workers.dev"
         )
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("1231")
         Assert.assertEquals(false, actionStatus.isSuccess())
@@ -54,7 +54,7 @@ class SuprSendJWTOffTest : BaseTest() {
         )
         SSInternal.networkClient = networkClient
         SuprSend.setRefreshUserToken(null)
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("1231")
         actionStatus.assertMessageId()

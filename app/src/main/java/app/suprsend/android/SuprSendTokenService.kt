@@ -40,7 +40,7 @@ object SuprSendTokenService {
      * callback clears any earlier one. Safe to call from the main thread.
      */
     suspend fun identify(context: Context, distinctId: String, tenantId: String?, enableUserToken: Boolean): ApiResponse {
-        val suprSend = SuprSend.getInstance()
+        val suprSend = SuprSend.shared
         if (!enableUserToken) {
             return suprSend.identify(distinctId, SuprSend.IdentifyOptions(tenantId = tenantId))
         }

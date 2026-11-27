@@ -27,7 +27,7 @@ class HomeActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityHomeBinding
     private val scope = MainScope()
-    private val user get() = SuprSend.getInstance().user
+    private val user get() = SuprSend.shared.user
 
     private class TestAction(val title: String, val call: suspend () -> ApiResponse)
 
@@ -49,7 +49,7 @@ class HomeActivity : AppCompatActivity() {
         }
         binding.trackEventButton.setOnClickListener {
             runTest(TestAction("Track event") {
-                SuprSend.getInstance().track("home_button_clicked", JSONObject().put("source", "home_screen"))
+                SuprSend.shared.track("home_button_clicked", JSONObject().put("source", "home_screen"))
             })
         }
         addUserMethods(binding.userMethodsContainer)

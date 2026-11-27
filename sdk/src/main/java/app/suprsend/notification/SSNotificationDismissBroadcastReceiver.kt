@@ -45,7 +45,7 @@ class SSNotificationDismissBroadcastReceiver : BroadcastReceiver() {
         notificationDismissVo ?: return
         val properties = JSONObject().put("id", notificationDismissVo.notificationId)
         launchOnSdk("notificationDismissed") {
-            SuprSend.getInstance().track(SSConstants.S_EVENT_NOTIFICATION_DISMISS, properties)
+            SuprSend.shared.track(SSConstants.S_EVENT_NOTIFICATION_DISMISS, properties)
         }
     }
 

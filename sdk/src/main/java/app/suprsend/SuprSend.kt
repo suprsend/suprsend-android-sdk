@@ -136,6 +136,22 @@ class SuprSend private constructor() {
     fun reset(unSubscribeNotification: Boolean, callback: ResponseCallback<ApiResponse>): Cancellable =
         sdkCallWithCallback(callback) { reset(unSubscribeNotification) }
 
+    /**
+     * Switches the tenant used by later events and preference calls, and handles this device's push token as
+     * [pushTokenAction] asks, like the web and Swift SDKs: NONE leaves it on the current tenant, COPY also attaches it to
+     * the new tenant, MOVE detaches it from the current tenant and attaches it to the new one. If attaching fails, the
+     * previous tenant is restored (MOVE re-attaches the token to it) and the error is returned. Null or blank clears the
+     * tenant.
+     */
+    @JvmSynthetic
+    suspend fun changeTenant(tenantId: String?, pushTokenAction: PushTokenAction): ApiResponse = sdkCall {
+        SSInternal.changeTenant(tenantId, pushTokenAction)
+    }
+
+    /** Callback form of [changeTenant]; the callback runs on the main thread. */
+    fun changeTenant(tenantId: String?, pushTokenAction: PushTokenAction, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { changeTenant(tenantId, pushTokenAction) }
+
     fun notificationClicked(notificationActionVo: NotificationActionVo, data: Map<String, String> = emptyMap()) {
         SSInternal.suprSendData.notificationCallbackListener?.onNotificationClicked(notificationActionVo, data)
         val properties = JSONObject().apply {
@@ -147,24 +163,16 @@ class SuprSend private constructor() {
         launchOnSdk("notificationClicked") { track(SSConstants.S_EVENT_NOTIFICATION_CLICKED, properties) }
     }
 
-    fun setLogLevel(level: LogLevel) {
-        Logger.logLevel = level
-    }
-
     companion object {
-        @Volatile
-        private var suprsend: SuprSend? = null
-        fun getInstance(): SuprSend {
-            return suprsend ?: synchronized(this) {
-                suprsend ?: SuprSend().also { suprsend = it }
-            }
-        }
+        /** The SDK's single instance, created on first use. Java: `SuprSend.getShared()`. */
+        @JvmStatic
+        val shared: SuprSend by lazy { SuprSend() }
 
         /**
          * Restores configuration from the last launch (public key, host). The user is not restored: as in the web and
          * Swift SDKs, only [identify] sets the user, so apps call it on every launch.
          */
-        fun initCache() {
+        internal fun initCache() {
             SSInternal.suprSendData.publicApiKey = SDKPref.publicKey
             initHostFromCache()
         }
@@ -173,7 +181,11 @@ class SuprSend private constructor() {
             SSInternal.suprSendData.host = (SDKPref.host?.ifBlank { null }) ?: SSConstants.DEFAULT_BASE_API_URL
         }
 
-        fun initialize(context: Context, host: String? = null) {
+        /**
+         * Light setup from saved state only (context, saved public key and host, FCM token), with no API key. Used by the
+         * full [initialize] and by the push path, so a process woken by a push can send the delivered event.
+         */
+        internal fun initialize(context: Context, host: String? = null) {
             SSInternal.context = context.applicationContext
             Preferences.clearLegacyStore(SSInternal.context)
             initCache()
@@ -234,25 +246,10 @@ class SuprSend private constructor() {
             SSInternal.suprSendData.clientUserAgentJson = ClientUserAgentBuilder.toJson(info).toString()
         }
 
-        /** Switches the tenant used by later events and preference calls. Leaves the push token as it is. Null or blank clears it. */
-        fun changeTenant(tenantId: String?) {
-            SSInternal.suprSendData.tenantId = tenantId?.ifBlank { null }
+        /** Which SDK messages are logged, to logcat and to the [setLogger] callback. OFF by default. */
+        fun setLogLevel(level: LogLevel) {
+            Logger.logLevel = level
         }
-
-        /**
-         * Switches the tenant and handles this device's push token as [pushTokenAction] asks, like the web and Swift SDKs:
-         * NONE leaves it on the current tenant, COPY also attaches it to the new tenant, MOVE detaches it from the current
-         * tenant and attaches it to the new one. If attaching fails, the previous tenant is restored (MOVE re-attaches the
-         * token to it) and the error is returned. Null or blank clears the tenant.
-         */
-        @JvmSynthetic
-        suspend fun changeTenant(tenantId: String?, pushTokenAction: PushTokenAction): ApiResponse = sdkCall {
-            SSInternal.changeTenant(tenantId, pushTokenAction)
-        }
-
-        /** Callback form of [changeTenant] with a [PushTokenAction]; the callback runs on the main thread. */
-        fun changeTenant(tenantId: String?, pushTokenAction: PushTokenAction, callback: ResponseCallback<ApiResponse>): Cancellable =
-            sdkCallWithCallback(callback) { changeTenant(tenantId, pushTokenAction) }
 
         fun setLogger(loggerCallback: LoggerCallback) {
             SSInternal.loggerCallback = loggerCallback

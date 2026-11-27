@@ -13,7 +13,7 @@ It follows the Swift SDK's example app screen for screen, without the inbox.
   - every user method (`set`, `setOnce`, `increment`, `append`, `remove`, `unset`, each in key/value and dictionary form)
   - every channel method (email, SMS, WhatsApp, Slack, MS Teams, Android push, language, timezone)
   - logout
-- **Preferences screen**: category toggles, channel pills, and per-channel "All / Required" controls. Changes show at once; the SDK sends them about 1s later and reports the result through `SuprSend.getInstance().emitter`.
+- **Preferences screen**: category toggles, channel pills, and per-channel "All / Required" controls. Changes show at once; the SDK sends them about 1s later and reports the result through `SuprSend.shared.emitter`.
 - **Preference options** (gear at the top right of Preferences): the `getPreferences` arguments, which are tenant id, show opt-out channels, tags and locale. Submit saves them and Preferences reloads with them; the SDK reuses them for the updates made there. They are kept across launches and cleared on logout. An empty tenant id uses the active tenant. Tags are sent as plain text, or as a map if you type a JSON object.
 - **Push notifications**: the SDK's `SSFirebaseMessagingService` shows SuprSend pushes and syncs the FCM token after `identify`. Android 13+ asks for notification permission on the Home screen.
 - **Deep links**: `suprsendandroidexample://home` and `suprsendandroidexample://preferences`, including links in pushes.
@@ -63,7 +63,7 @@ adb shell am start -d suprsendandroidexample://preferences
 
 ## Notes
 
-- **Tenant switch**: "Switch" calls `SuprSend.changeTenant(tenant, PushTokenAction.MOVE)`, like the Swift example. It moves this device's push token from the current tenant to the new one, and later events and preference calls use the new tenant. Leave the field empty to switch back to the default tenant (`changeTenant(null, …)`). The tenant is saved only if the switch succeeds.
+- **Tenant switch**: "Switch" calls `SuprSend.shared.changeTenant(tenant, PushTokenAction.MOVE)`, like the Swift example. It moves this device's push token from the current tenant to the new one, and later events and preference calls use the new tenant. Leave the field empty to switch back to the default tenant (`changeTenant(null, …)`). The tenant is saved only if the switch succeeds.
 - **Identify on every launch**: like the web and Swift SDKs, the SDK doesn't restore the user on launch, so every process identifies the saved user. `SuprSendSession` owns this:
   - `ExampleApp.onCreate` calls `SuprSendSession.start()` after `initialize`. It starts identifying the saved user (with the saved tenant) without blocking any screen. `Application.onCreate` runs for every process, including when Android restores Home or Preferences after killing the app in the background.
   - Screens call `SuprSendSession.ready()` before their SDK calls. It waits for that identify and retries it if it failed (for example offline at launch).

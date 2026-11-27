@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 class ServerErrorResponseTest {
 
     private lateinit var server: LocalHttpServer
-    private val suprSend get() = SuprSend.getInstance()
+    private val suprSend get() = SuprSend.shared
 
     @Before
     fun setUp() {

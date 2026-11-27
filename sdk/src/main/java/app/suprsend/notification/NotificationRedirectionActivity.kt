@@ -50,7 +50,7 @@ class NotificationRedirectionActivity : Activity() {
         notificationActionVo ?: return
 
         // Calls the app's listener and tracks $notification_clicked.
-        SuprSend.getInstance().notificationClicked(notificationActionVo, getPushData(activityExtras))
+        SuprSend.shared.notificationClicked(notificationActionVo, getPushData(activityExtras))
 
         val notificationManager = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager
         if (notificationActionVo.notificationActionType == NotificationActionType.BUTTON)

@@ -25,7 +25,7 @@ class ExampleApp : Application() {
     override fun onCreate() {
         super.onCreate()
         // Before initialize, so its logs show up too. VERBOSE includes INFO and ERROR; SDK logs use the tag "suprsend".
-        SuprSend.getInstance().setLogLevel(LogLevel.VERBOSE)
+        SuprSend.setLogLevel(LogLevel.VERBOSE)
         SuprSend.initialize(
             context = this,
             publicApiKey = SuprSendConstants.publicKey,

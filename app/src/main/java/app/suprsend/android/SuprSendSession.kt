@@ -85,7 +85,7 @@ object SuprSendSession {
         try {
             settleIdentify() // so it can't set the user again after the reset
             // Also cancels queued preference updates, so none reach the next user.
-            SuprSend.getInstance().reset(unSubscribeNotification = true)
+            SuprSend.shared.reset(unSubscribeNotification = true)
             ExampleStorage.clear(app)
             identified = null
         } finally {
@@ -101,7 +101,7 @@ object SuprSendSession {
     fun switchTenant(tenantId: String?): Deferred<ApiResponse> = tenantSwitchInProgress ?: scope.async {
         try {
             settleIdentify() // so a launch identify still running can't put the saved tenant back afterwards
-            val response = SuprSend.changeTenant(tenantId, PushTokenAction.MOVE)
+            val response = SuprSend.shared.changeTenant(tenantId, PushTokenAction.MOVE)
             if (response.isSuccess()) ExampleStorage.saveTenantId(app, tenantId)
             response
         } finally {

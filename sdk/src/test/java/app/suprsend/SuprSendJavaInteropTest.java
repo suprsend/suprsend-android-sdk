@@ -35,7 +35,7 @@ public class SuprSendJavaInteropTest {
     public void callbackFormsWorkWithJavaLambdas() throws InterruptedException {
         SSInternal.INSTANCE.setContext(RuntimeEnvironment.getApplication());
         SSInternal.INSTANCE.setNetworkClient(new FakeNetworkClient());
-        SuprSend suprSend = SuprSend.Companion.getInstance(); // no @JvmStatic on the companion
+        SuprSend suprSend = SuprSend.getShared(); // @JvmStatic: no Companion needed
         User user = suprSend.getUser();
         AtomicReference<ApiResponse> identified = new AtomicReference<>();
         AtomicReference<ApiResponse> email = new AtomicReference<>();
@@ -83,7 +83,7 @@ public class SuprSendJavaInteropTest {
         };
         AtomicReference<ApiResponse> identified = new AtomicReference<>();
 
-        SuprSend.Companion.getInstance().identify("J1", new SuprSend.IdentifyOptions(expired, null, callback), identified::set);
+        SuprSend.getShared().identify("J1", new SuprSend.IdentifyOptions(expired, null, callback), identified::set);
         await(identified);
 
         assertTrue(identified.get().isSuccess());
@@ -102,7 +102,7 @@ public class SuprSendJavaInteropTest {
         };
         AtomicReference<ApiResponse> identified = new AtomicReference<>();
 
-        SuprSend.Companion.getInstance().identify("J1", new SuprSend.IdentifyOptions(expired, null, callback), identified::set);
+        SuprSend.getShared().identify("J1", new SuprSend.IdentifyOptions(expired, null, callback), identified::set);
         await(identified);
 
         assertTrue(identified.get().isSuccess());
@@ -115,7 +115,7 @@ public class SuprSendJavaInteropTest {
         signedOut();
         SSInternal.INSTANCE.registerDeviceFcmToken("tokJ"); // nobody signed in: saved, nothing sent
 
-        assertEquals("tokJ", SuprSend.Companion.getInstance().getFcmToken());
+        assertEquals("tokJ", SuprSend.getShared().getFcmToken());
     }
 
     private static FakeNetworkClient signedOut() throws InterruptedException {
@@ -123,7 +123,7 @@ public class SuprSendJavaInteropTest {
         FakeNetworkClient server = new FakeNetworkClient();
         SSInternal.INSTANCE.setNetworkClient(server);
         AtomicReference<ApiResponse> reset = new AtomicReference<>();
-        SuprSend.Companion.getInstance().reset(false, reset::set);
+        SuprSend.getShared().reset(false, reset::set);
         await(reset);
         server.getRequests().clear();
         return server;

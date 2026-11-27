@@ -5,7 +5,7 @@ package app.suprsend
  * Mirrors `pushTokenAction` in the web and Swift SDKs.
  */
 enum class PushTokenAction {
-    /** Leave the token attached to the current tenant. This is what `changeTenant(tenantId)` does. */
+    /** Leave the token attached to the current tenant; only the tenant changes. */
     NONE,
 
     /** Attach the token to the new tenant as well, keeping it on the current one. */

@@ -35,7 +35,7 @@ class PreferencesTest : BaseTest() {
             host = host
         )
 
-        val suprSend = SuprSend.getInstance()
+        val suprSend = SuprSend.shared
         suprSend.reset(true)
 
         every {
@@ -71,7 +71,7 @@ class PreferencesTest : BaseTest() {
 
     @Test
     fun verifyGetPreferences() = runBlocking<Unit> {
-        val preferences = SuprSend.getInstance().user.preferences
+        val preferences = SuprSend.shared.user.preferences
         val response = preferences.getPreferences()
 
         Assert.assertTrue(response.isSuccess())
@@ -87,7 +87,7 @@ class PreferencesTest : BaseTest() {
     /** Category and category-channel OPT_IN/OPT_OUT; each server reply is merged into local data before PREFERENCES_UPDATED. */
     @Test
     fun verifyUpdateCategoryAndChannelPreference() = runBlocking<Unit> {
-        val preferences = SuprSend.getInstance().user.preferences
+        val preferences = SuprSend.shared.user.preferences
         preferences.getPreferences().let { Assert.assertTrue(it.isSuccess()) }
         Assert.assertEquals(PreferenceOptions.OPT_OUT, preferences.data.refundPromotion()?.preference)
 
@@ -141,7 +141,7 @@ class PreferencesTest : BaseTest() {
     /** Overall channel ALL (unchanged, nothing sent) and REQUIRED. */
     @Test
     fun verifyChannelPreferenceRestricted() = runBlocking<Unit> {
-        val preferences = SuprSend.getInstance().user.preferences
+        val preferences = SuprSend.shared.user.preferences
         preferences.getPreferences().let { Assert.assertTrue(it.isSuccess()) }
 
         var channel = preferences.data?.channelPreferences?.get(0)

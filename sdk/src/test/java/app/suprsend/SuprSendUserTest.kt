@@ -47,7 +47,7 @@ import kotlin.concurrent.thread
 class SuprSendUserTest {
 
     private lateinit var server: FakeNetworkClient
-    private val suprSend get() = SuprSend.getInstance()
+    private val suprSend get() = SuprSend.shared
     private val user get() = suprSend.user
 
     private class Delivery(val response: ApiResponse, val onMainThread: Boolean)
@@ -392,7 +392,7 @@ class SuprSendUserTest {
     fun identifyingTheSignedInUserAgainSendsNothing() = runBlocking<Unit> {
         suprSend.identify("U1", SuprSend.IdentifyOptions(tenantId = "T1"))
         SSInternal.registerDeviceFcmToken("tok1")
-        SuprSend.changeTenant("T2") // the token isn't on T2 yet
+        suprSend.changeTenant("T2", PushTokenAction.NONE) // the token isn't on T2 yet
         server.requests.clear()
 
         assertTrue(suprSend.identify("U1").isSuccess())
@@ -404,7 +404,7 @@ class SuprSendUserTest {
     fun changedTenantGetsTheTokenOnTheNextLaunch() = runBlocking<Unit> {
         suprSend.identify("U1", SuprSend.IdentifyOptions(tenantId = "T1"))
         SSInternal.registerDeviceFcmToken("tok1")
-        SuprSend.changeTenant("T2")
+        suprSend.changeTenant("T2", PushTokenAction.NONE)
 
         relaunch()
         assertTrue(suprSend.identify("U1", SuprSend.IdentifyOptions(tenantId = "T2")).isSuccess())
@@ -589,7 +589,7 @@ class SuprSendUserTest {
         val refresh: RefreshUserToken = { _, _ -> null }
         suprSend.identify("U1", SuprSend.IdentifyOptions(userToken = freshJwt(1), tenantId = "T1", refreshUserToken = refresh))
         SSInternal.registerDeviceFcmToken("tok1")
-        SuprSend.changeTenant("T2") // the token isn't on T2 yet
+        suprSend.changeTenant("T2", PushTokenAction.NONE) // the token isn't on T2 yet
         server.requests.clear()
 
         assertTrue(suprSend.identify("U1", SuprSend.IdentifyOptions(userToken = freshJwt(2))).isSuccess())
@@ -703,7 +703,7 @@ class SuprSendUserTest {
     fun refreshSendsNoPushTokenEvenAfterATenantSwitch() = runBlocking<Unit> {
         suprSend.identify("U1", SuprSend.IdentifyOptions(tenantId = "T1"))
         SSInternal.registerDeviceFcmToken("tok1")
-        assertTrue(SuprSend.changeTenant("T2", PushTokenAction.NONE).isSuccess())
+        assertTrue(suprSend.changeTenant("T2", PushTokenAction.NONE).isSuccess())
         useJwt(expiredJwt()) { freshJwt(it) }
         server.requests.clear()
 

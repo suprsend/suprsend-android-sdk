@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Runs [action] and waits for the next [event] (updates are sent after the 1s debounce). */
 internal fun awaitEvent(event: Emitter.Event, timeoutSeconds: Long = 5, action: () -> Unit): PreferenceAPIResponse {
-    val emitter = SuprSend.getInstance().emitter
+    val emitter = SuprSend.shared.emitter
     val latch = CountDownLatch(1)
     val received = AtomicReference<PreferenceAPIResponse>()
     val listener = emitter.on(event) {

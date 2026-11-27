@@ -39,11 +39,11 @@ class PreferencesDefaultConfigTest : BaseTest() {
             publicApiKey = TestConstants.PUBLIC_API_KEY,
             host = "https://collector-staging.suprsend.workers.dev"
         )
-        val suprSend = SuprSend.getInstance()
+        val suprSend = SuprSend.shared
         suprSend.reset(true)
         val action = suprSend.identify("U1")
         action.assertIsSuccess()
-        val preferences = SuprSend.getInstance().user.preferences
+        val preferences = SuprSend.shared.user.preferences
         // Verifying for tenantId T1 and showOptOutChannels false
         val data = preferences.getPreferences(Preferences.Args(tenantId = "T1", showOptOutChannels = false)).body
 

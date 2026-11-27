@@ -354,7 +354,7 @@ internal object SSInternal {
         // Logging in again is a fresh attempt, even if a token send failed earlier in this launch.
         suprSendData.pushTokenFailedKey = null
         // Before clearing distinctId: cancels queued preference updates so none reach the next user.
-        SuprSend.getInstance().user.preferences.reset()
+        SuprSend.shared.user.preferences.reset()
         Preferences.clearLegacyStore(context)
         // Under the lock, so a refresh in progress sees the change and doesn't apply its token. Like the web and Swift
         // SDKs, the refresh callback stays until the next new session replaces it; it isn't called without a user.
