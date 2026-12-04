@@ -13,12 +13,13 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class SuprSendIdentifyTest : BaseTest() {
     private val networkClient = mockk<NetworkClient>()
 
     @Test
-    fun verifyIdentityDistinctIdBlank() {
+    fun verifyIdentityDistinctIdBlank() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         SuprSend.initialize(
             context = context,
@@ -28,16 +29,16 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("")
         Assert.assertEquals(ResponseStatus.ERROR, actionStatus.status)
-        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.errorType)
+        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.error?.type)
         Assert.assertEquals("distinctId is missing", actionStatus.message)
     }
 
     @Test
-    fun verifyIdentityCalledWhenAlreadyIdentified() {
+    fun verifyIdentityCalledWhenAlreadyIdentified() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every { refreshUserToken.getToken(any()) } returns TokenGenerator.generateToken()
         every {
@@ -56,7 +57,7 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("U1")
         Assert.assertEquals(true, actionStatus.isSuccess())
@@ -64,12 +65,12 @@ class SuprSendIdentifyTest : BaseTest() {
         actionStatus = suprsend.identify("U2")
         Assert.assertEquals(false, actionStatus.isSuccess())
         Assert.assertEquals(ResponseStatus.ERROR, actionStatus.status)
-        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.errorType)
+        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.error?.type)
         Assert.assertEquals("User already loggedin, reset current user to login new user", actionStatus.message)
     }
 
     @Test
-    fun verifyIdentityFailureAfter3Retries() {
+    fun verifyIdentityFailureAfter3Retries() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every { refreshUserToken.getToken(any()) } returnsMany (
                 listOf(
@@ -94,7 +95,7 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("1231")
         Assert.assertEquals(false, actionStatus.isSuccess())
@@ -102,7 +103,7 @@ class SuprSendIdentifyTest : BaseTest() {
     }
 
     @Test
-    fun verifyIdentityRecoveredAt3rdAttempt() {
+    fun verifyIdentityRecoveredAt3rdAttempt() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every { refreshUserToken.getToken(any()) } returnsMany (
                 listOf(
@@ -127,14 +128,14 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess())
     }
 
     @Test
-    fun verifyIdentityFailure() {
+    fun verifyIdentityFailure() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every {
             networkClient.httpCall(
@@ -152,14 +153,14 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("1231")
         Assert.assertEquals(false, actionStatus.isSuccess())
     }
 
     @Test
-    fun verifyIdentitySuccess() {
+    fun verifyIdentitySuccess() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every {
             networkClient.httpCall(
@@ -183,7 +184,7 @@ class SuprSendIdentifyTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         val actionStatus = suprsend.identify("1231")
         actionStatus.assertMessageId()

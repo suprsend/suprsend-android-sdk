@@ -54,7 +54,8 @@ data class RawNotification(
 
 ) : Serializable {
     fun getNotificationVo(): NotificationVo {
-        var notificationVo = NotificationVo(
+        val hasImage = !imageUrl.isNullOrBlank()
+        return NotificationVo(
             id = id,
             notificationChannelVo = NotificationChannelVo(
                 id = channelId ?: "main",
@@ -89,47 +90,29 @@ data class RawNotification(
                 deeplink = deeplink,
                 sound = sound
             ),
-            actions = actions
-                ?.mapIndexed { index, notificationActionVo ->
-                    if (notificationActionVo.id == null)
-                        notificationActionVo
-                            .copy(
-                                id = (index + 1).toString(),
-                                notificationId = id,
-                                notificationActionType = NotificationActionType.BUTTON
-                            )
-                    else notificationActionVo
-                        .copy(
-                            notificationId = id,
-                            notificationActionType = NotificationActionType.BUTTON
-                        )
-                }
-        )
-
-        notificationVo = if (!imageUrl.isNullOrBlank()) {
-            notificationVo.copy(
-                bigPictureVo = BigPictureVo(
+            bigPictureVo = if (hasImage) {
+                BigPictureVo(
                     bigContentTitle = notificationTitle ?: "",
                     summaryText = shortDescription ?: "",
                     bigPictureUrl = imageUrl,
                     largeIconUrl = iconUrl
                 )
-            )
-        } else {
-            notificationVo.copy(
-                bigTextVo = BigTextVo(
-                    title = notificationTitle ?: "",
-                    contentText = shortDescription ?: "",
+            } else null,
+            bigTextVo = if (hasImage) null else {
+                BigTextVo(
                     bigContentTitle = notificationTitle ?: "",
                     bigText = longDescription ?: ""
                 )
-            )
-        }
-
-        return notificationVo
+            },
+            actions = actions?.mapIndexed { index, actionVo ->
+                actionVo.copy(
+                    id = actionVo.id ?: (index + 1).toString(),
+                    notificationId = id,
+                    notificationActionType = NotificationActionType.BUTTON
+                )
+            }
+        )
     }
-
-
 }
 
 data class NotificationVo(
@@ -138,7 +121,6 @@ data class NotificationVo(
     val notificationBasicVo: NotificationBasicVo,
     val bigTextVo: BigTextVo? = null,
     val bigPictureVo: BigPictureVo? = null,
-    val inboxStyleVo: InBoxStyleVo? = null,
     val actions: List<NotificationActionVo>? = null
 ) {
     fun getNotificationBodyActionVo(): NotificationActionVo {
@@ -185,7 +167,7 @@ enum class NotificationPriority {
 data class NotificationBasicVo(
     val priority: NotificationPriority,
     val smallIconDrawableName: String? = null,
-    // #000000
+    // Hex colour, e.g. #000000
     val color: String? = null,
     val contentTitle: String,
     val subText: String? = null,
@@ -217,8 +199,6 @@ data class NotificationBasicVo(
 )
 
 data class BigTextVo(
-    val title: String? = null,
-    val contentText: String? = null,
     val summaryText: String? = null,
     val bigContentTitle: String? = null,
     val bigText: String? = null
@@ -229,10 +209,4 @@ data class BigPictureVo(
     val summaryText: String? = null,
     val bigPictureUrl: String? = null,
     val largeIconUrl: String? = null
-)
-
-data class InBoxStyleVo(
-    val bigContentTitle: String? = null,
-    val summaryText: String? = null,
-    val lines: List<String>? = null
 )

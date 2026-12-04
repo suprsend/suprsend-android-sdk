@@ -15,12 +15,13 @@ import io.mockk.mockk
 import org.json.JSONObject
 import org.junit.Assert
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class SuprSendTrackSetTest : BaseTest() {
     private val networkClient = mockk<NetworkClient>()
 
     @Test
-    fun verifyTrackFailureDueToDistinctIdMissing() {
+    fun verifyTrackFailureDueToDistinctIdMissing() = runBlocking<Unit> {
         every {
             networkClient.httpCall(
                 url = any(),
@@ -36,11 +37,11 @@ class SuprSendTrackSetTest : BaseTest() {
             host = "https://collector-staging.suprsend.workers.dev"
         )
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.track("Home Viewed")
         Assert.assertEquals(false, actionStatus.isSuccess())
-        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.errorType)
+        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.error?.type)
         Assert.assertEquals("Distinct id is missing - trackEvent Home Viewed", actionStatus.message)
 
         //With properties
@@ -49,12 +50,12 @@ class SuprSendTrackSetTest : BaseTest() {
             put("app", "test_sdk")
         })
         Assert.assertEquals(false, actionStatus.isSuccess())
-        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.errorType)
+        Assert.assertEquals(ErrorType.VALIDATION_ERROR, actionStatus.error?.type)
         Assert.assertEquals("Distinct id is missing - trackEvent Home Viewed", actionStatus.message)
     }
 
     @Test
-    fun verifyTrackFailure() {
+    fun verifyTrackFailure() = runBlocking<Unit> {
         every {
             networkClient.httpCall(
                 url = any(),
@@ -71,7 +72,7 @@ class SuprSendTrackSetTest : BaseTest() {
         )
         SSInternal.networkClient = networkClient
         SuprSend.setRefreshUserToken(null)
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -87,7 +88,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifyTrackFailureDueToTokenExpired() {
+    fun verifyTrackFailureDueToTokenExpired() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every { refreshUserToken.getToken(any()) } returns TokenGenerator.generateToken() andThen TokenGenerator.generateToken(System.currentTimeMillis() - 3000)
         every {
@@ -106,7 +107,7 @@ class SuprSendTrackSetTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -127,7 +128,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifyTrackEventByPassNotification() {
+    fun verifyTrackEventByPassNotification() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         // Even for expired token trackEvent method for notification events should succeed as it is bypassed from backend
         every { refreshUserToken.getToken(any()) } returns TokenGenerator.generateToken() andThen TokenGenerator.generateToken(System.currentTimeMillis() - 3000)
@@ -147,7 +148,7 @@ class SuprSendTrackSetTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -174,7 +175,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifyTrackSuccess() {
+    fun verifyTrackSuccess() = runBlocking<Unit> {
         every {
             networkClient.httpCall(
                 url = any(),
@@ -194,7 +195,7 @@ class SuprSendTrackSetTest : BaseTest() {
             host = "https://collector-staging.suprsend.workers.dev"
         )
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -210,7 +211,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifySetOperatorFailure() {
+    fun verifySetOperatorFailure() = runBlocking<Unit> {
         every {
             networkClient.httpCall(
                 url = any(),
@@ -226,7 +227,7 @@ class SuprSendTrackSetTest : BaseTest() {
             host = "https://collector-staging.suprsend.workers.dev"
         )
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -242,7 +243,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifySetOperatorFailureDueToTokenExpired() {
+    fun verifySetOperatorFailureDueToTokenExpired() = runBlocking<Unit> {
         val refreshUserToken = mockk<RefreshUserTokenCallback>(relaxed = true)
         every { refreshUserToken.getToken(any()) } returns TokenGenerator.generateToken() andThen TokenGenerator.generateToken(System.currentTimeMillis() - 3000)
         every {
@@ -261,7 +262,7 @@ class SuprSendTrackSetTest : BaseTest() {
         )
         SuprSend.setRefreshUserToken(refreshUserToken)
         SSInternal.networkClient = networkClient
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success
@@ -282,7 +283,7 @@ class SuprSendTrackSetTest : BaseTest() {
     }
 
     @Test
-    fun verifySetOperatorSuccess() {
+    fun verifySetOperatorSuccess() = runBlocking<Unit> {
         every {
             networkClient.httpCall(
                 url = any(),
@@ -303,7 +304,7 @@ class SuprSendTrackSetTest : BaseTest() {
         )
         SSInternal.networkClient = networkClient
         SuprSend.setRefreshUserToken(null)
-        val suprsend = SuprSend.getInstance()
+        val suprsend = SuprSend.shared
         suprsend.reset(true)
         var actionStatus = suprsend.identify("1231")
         Assert.assertEquals(true, actionStatus.isSuccess()) // Identity success

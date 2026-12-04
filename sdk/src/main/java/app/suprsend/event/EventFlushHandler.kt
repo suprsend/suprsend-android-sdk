@@ -2,37 +2,35 @@ package app.suprsend.event
 
 import app.suprsend.SSInternal
 import app.suprsend.base.NetworkInfo
-import app.suprsend.base.PeriodicJob
 import app.suprsend.base.SSConstants
+import app.suprsend.base.launchOnSdk
 import app.suprsend.log.Logger
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 
 /**
- * Periodically flushes notification event payloads that were stored offline by
- * [PayloadOfflineStore].
- *
- * Events are drained one at a time in FIFO order:
- *  - Peek the oldest [Payload], POST its `payloadJson` to `/v2/event`
- *  - On success, drop it from local storage by its envelope id and continue
- *  - On failure or loss of connectivity, stop so the remaining events can retry on the next tick
- *
- * A single periodic job ticks every [SSConstants.OFFLINE_NOTIFICATION_EVENTS_FLUSH_PERIOD_IN_SEC]
- * seconds and is the only entry point for draining the queue.
+ * Sends the notification events [PayloadOfflineStore] queued while offline, every
+ * [SSConstants.OFFLINE_NOTIFICATION_EVENTS_FLUSH_PERIOD_IN_SEC] seconds, oldest first. Each one is removed by its
+ * envelope id once sent; a failure or lost connection stops the run until the next tick.
  */
 internal object EventFlushHandler {
 
     const val TAG = "offline_event_flush"
 
-    private val periodicJob = PeriodicJob(
-        periodInSec = SSConstants.OFFLINE_NOTIFICATION_EVENTS_FLUSH_PERIOD_IN_SEC,
-        jobName = TAG
-    ) { tick() }
+    /** The flush loop, in the SDK's scope; started once, by the first [start]. */
+    private var flushJob: Job? = null
 
+    @Synchronized
     fun start() {
-        periodicJob.start()
-    }
-
-    fun stop() {
-        periodicJob.stop()
+        if (flushJob != null) return
+        val periodInSec = SSConstants.OFFLINE_NOTIFICATION_EVENTS_FLUSH_PERIOD_IN_SEC
+        Logger.i(SSConstants.TAG_SUPRSEND, "$TAG - Periodic Job started every $periodInSec sec")
+        flushJob = launchOnSdk(TAG) {
+            while (true) {
+                delay(periodInSec * 1000L)
+                tick()
+            }
+        }
     }
 
     private fun tick() {
@@ -54,18 +52,14 @@ internal object EventFlushHandler {
                 return
             }
 
-            // The envelope id was assigned at store time and is owned by the store.
-            // Producers running concurrently may evict this entry from the queue
-            // (capacity-driven drop) while the HTTP call is in flight; removing by id
-            // keeps the consumer safe — if the entry was already evicted, removeById is a
-            // no-op and no unrelated payload is harmed.
+            // Removed by id afterwards: a store() during the request may have evicted it (see PayloadOfflineStore).
             val entry = PayloadOfflineStore.peek() ?: break
 
             val response = SSInternal.networkClient.httpCall(
                 url = "${SSInternal.suprSendData.host}/v2/event",
                 authorization = SSInternal.suprSendData.publicApiKey ?: "",
                 requestJson = entry.payloadJson,
-                headers = SSInternal.addSSSignature()
+                headers = SSInternal.requestHeaders()
             )
             if (!response.isSuccess()) {
                 Logger.i(TAG, "Flush paused after $flushedCount payloads, will retry on next tick")

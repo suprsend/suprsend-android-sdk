@@ -86,6 +86,7 @@ Firebase allows only **one** `FirebaseMessagingService` per app. Register **your
 ```kotlin
 // AppFirebaseMessagingService.kt
 import app.suprsend.SuprSend
+import app.suprsend.base.ResponseCallback
 import app.suprsend.notification.SSNotificationHelper
 import app.suprsend.notification.isSuprSendRemoteMessage
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -94,8 +95,9 @@ import com.google.firebase.messaging.RemoteMessage
 class AppFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
-        // Token rotation only — initial token is registered by the SDK on initialize().
-        SuprSend.getInstance().user.addFcmPushAsync(token)
+        // Adds the new token to the signed-in user; it only sends the request. The SDK fetches this device's current
+        // token itself on every initialize() and uses that one for identify, changeTenant and logout.
+        SuprSend.shared.user.addFcmPush(token, ResponseCallback { })
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
@@ -122,8 +124,9 @@ class AppFirebaseMessagingService : FirebaseMessagingService() {
 | ----------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
 | Detect Suprsend payload       | `remoteMessage.isSuprSendRemoteMessage()`                          | Checks for `supr_send_n_pl` in `RemoteMessage.data`                                      |
 | Render Suprsend UI            | `SSNotificationHelper.showFCMNotification(context, remoteMessage)` | Initializes SDK context if needed; no-op if the message is not a Suprsend payload        |
-| Register FCM token (rotation) | `user.addFcmPushAsync(token)` in `onNewToken`                      | Initial token: automatic on `SuprSend.initialize()` after `identify()`                   |
-| Track notification tap        | `SuprSend.getInstance().notificationClicked(...)`                  | After the user opens a Suprsend notification                                             |
+| Register FCM token (rotation) | `user.addFcmPush(token, callback)` in `onNewToken`                 | Sends the token for the signed-in user. The device token is fetched by the SDK on `initialize()` |
+| Read the device's FCM token   | `SuprSend.shared.getFcmToken()`                             | The token the SDK saved on `initialize()`; with your own service, rotations are saved on the next `initialize()`. Null until Firebase returns one |
+| Track notification tap        | `SuprSend.shared.notificationClicked(...)`                  | After the user opens a Suprsend notification                                             |
 
 ---
 

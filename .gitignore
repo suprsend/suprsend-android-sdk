@@ -13,3 +13,7 @@ local.properties
 /app/build
 /app/.gradle
 /sdk/build
+
+# Example app secrets (copy app/secrets.example.properties)
+/app/secrets.properties
+/app/google-services.json

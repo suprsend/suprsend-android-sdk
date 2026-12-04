@@ -8,9 +8,6 @@ import org.json.JSONObject
  * Android equivalent of the web SDK's `buildClientUserAgent` / `buildUserAgent` pair.
  * - [toJson] is the JSON payload shipped on the `X-Suprsend-Client-User-Agent` header.
  * - [toUserAgentString] is the compact string shipped on the `X-Suprsend-User-Agent` header.
- *
- * SDK defaults are baked into [ClientInfo] itself; only runtime-derived fields
- * (sdk/os version, device model) are filled by the caller before invoking these helpers.
  */
 internal object ClientUserAgentBuilder {
 
@@ -34,7 +31,7 @@ internal object ClientUserAgentBuilder {
     fun toUserAgentString(info: ClientInfo): String {
         val sdk = info.sdk
         val sdkVersion = info.sdkVersion
-        //ex - suprsend-android-sdk/1.0.0 (kotlin/disabled; android)  (test/1.0.0)
+        // e.g. suprsend-android-sdk/3.0.0 (kotlin/disabled; android) (MyApp/1.0.0)
         return "$sdk/$sdkVersion (${info.lang}/${info.langVersion}; ${info.platform}) ${formatAppInfo(info.appInfo)}"
     }
 
@@ -50,7 +47,7 @@ internal object ClientUserAgentBuilder {
     }
 
     private fun formatAppInfo(appInfo: AppInfo?): String {
-        appInfo?:return ""
+        appInfo ?: return ""
         return "(${appInfo.name}/${appInfo.version})"
     }
 }

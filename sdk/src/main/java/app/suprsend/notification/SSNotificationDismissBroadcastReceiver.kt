@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import app.suprsend.SuprSend
 import app.suprsend.base.SSConstants
+import app.suprsend.base.launchOnSdk
 import app.suprsend.log.Logger
 import app.suprsend.utils.mapToEnum
 import org.json.JSONObject
@@ -15,7 +16,7 @@ class SSNotificationDismissBroadcastReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
         try {
             val activityExtras = intent?.extras
-            if (null == intent || activityExtras == null) {
+            if (activityExtras == null) {
                 Logger.i(SSConstants.TAG_SUPRSEND, "dismiss:meta data not received in extras")
                 return
             }
@@ -26,19 +27,15 @@ class SSNotificationDismissBroadcastReceiver : BroadcastReceiver() {
     }
 
     private fun handleFlowPayload(activityExtras: Bundle) {
-        if (activityExtras.containsKey(NotificationRedirection.FLOW_NAME)) {
-            when (activityExtras.getString(NotificationRedirection.FLOW_NAME, "").mapToEnum<NotificationRedirection>()) {
-                NotificationRedirection.NOTIFICATION_DISMISS -> {
-                    handleNotificationDismissClicked(activityExtras)
-                }
-
-                else -> {
-                    // do nothing
-                    Logger.i(SSConstants.TAG_SUPRSEND, "payload not handled")
-                }
-            }
-        } else {
+        if (!activityExtras.containsKey(NotificationRedirection.FLOW_NAME)) {
             Logger.i(SSConstants.TAG_SUPRSEND, "payload not found")
+            return
+        }
+        val flow = activityExtras.getString(NotificationRedirection.FLOW_NAME, "").mapToEnum<NotificationRedirection>()
+        if (flow == NotificationRedirection.NOTIFICATION_DISMISS) {
+            handleNotificationDismissClicked(activityExtras)
+        } else {
+            Logger.i(SSConstants.TAG_SUPRSEND, "payload not handled")
         }
     }
 
@@ -46,14 +43,10 @@ class SSNotificationDismissBroadcastReceiver : BroadcastReceiver() {
         Logger.i(SSConstants.TAG_SUPRSEND, "Notification dismissed")
         val notificationDismissVo = getNotificationDismissVo(activityExtras)
         notificationDismissVo ?: return
-        // Notification Dismiss
-        // Using instance since we have to schedule it on sdk thread
-        SuprSend.getInstance().trackEventAsync(
-            eventName = SSConstants.S_EVENT_NOTIFICATION_DISMISS,
-            properties = JSONObject().apply {
-                put("id", notificationDismissVo.notificationId)
-            }
-        )
+        val properties = JSONObject().put("id", notificationDismissVo.notificationId)
+        launchOnSdk("notificationDismissed") {
+            SuprSend.shared.track(SSConstants.S_EVENT_NOTIFICATION_DISMISS, properties)
+        }
     }
 
     private fun getNotificationDismissVo(activityExtras: Bundle): NotificationDismissVo? {

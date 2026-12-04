@@ -5,18 +5,12 @@ object Deps {
 
     //Sdk Details
     const val SDK_PACKAGE_NAME = "app.suprsend"
-    private const val MAJOR_VERSION = 2
+    private const val MAJOR_VERSION = 3
     private const val MINOR_VERSION = 0
-    private const val PATCH_VERSION = 3
-
-    // Testing
-//    private const val MAJOR_VERSION = 0
-//    private const val MINOR_VERSION = 1
-//    private const val PATCH_VERSION = 18
+    private const val PATCH_VERSION = 0
 
     val BUILD_TYPE = BuildType.NATIVE
     private const val ISPROD = false
-    const val RUN_LIB = false
 
     const val SDK_VERSION_CODE = MAJOR_VERSION * 1000 + (MINOR_VERSION * 100) + PATCH_VERSION
     var SDK_VERSION_NAME = "$MAJOR_VERSION.${MINOR_VERSION}.${PATCH_VERSION}"
@@ -25,15 +19,6 @@ object Deps {
     var APP_VERSION_CODE = (10000 * MAJOR_VERSION) + (1000 * MINOR_VERSION) + (100 * PATCH_VERSION)
 
     var APP_VERSION_NAME = if (ISPROD) "$SDK_VERSION_NAME-Prod" else "$SDK_VERSION_NAME-Stag"
-
-
-    var SS_BASE_URL = "XXXX"
-    var SS_PUBLIC_API_KEY = "XXXX"
-    val SS_TENANT_ID = "XXXX"
-    var SS_INBOX_BASE_URL = "XXXX"
-    var SS_INBOX_SOCKET_URL = "XXXX"
-    var SS_INBOX_SUBSCRIBER_ID = "XXXX"
-    const val MX_TOKEN = "XXXX"
 
     object Android {
         const val minSdk = 19

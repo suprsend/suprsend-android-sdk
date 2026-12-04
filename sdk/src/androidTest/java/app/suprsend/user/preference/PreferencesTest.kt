@@ -1,5 +1,6 @@
 package app.suprsend.user.preference
 
+import app.suprsend.Emitter
 import app.suprsend.SSInternal
 import app.suprsend.SuprSend
 import app.suprsend.base.AssetHelper
@@ -11,6 +12,7 @@ import app.suprsend.model.ApiResponse
 import app.suprsend.model.ResponseStatus
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert
 import org.junit.Before
 import org.junit.Test
@@ -19,24 +21,26 @@ class PreferencesTest : BaseTest() {
 
     private val networkClient: NetworkClient = mockk(relaxed = true)
 
+    private val host = "https://collector-staging.suprsend.workers.dev"
+    private val preferenceUrl = "$host/v1/user/U1/preference/"
+
     @Before
-    fun setup() {
+    fun setup() = runBlocking<Unit> {
         UserPreferenceRemote.networkClient = networkClient
         SSInternal.networkClient = networkClient
 
         SuprSend.initialize(
             context = context,
-            
             publicApiKey = TestConstants.PUBLIC_API_KEY,
-            host = "https://collector-staging.suprsend.workers.dev"
+            host = host
         )
 
-        val suprSend = SuprSend.getInstance()
+        val suprSend = SuprSend.shared
         suprSend.reset(true)
 
         every {
             networkClient.httpCall(
-                url = "https://collector-staging.suprsend.workers.dev/v2/event",
+                url = "$host/v2/event",
                 authorization = any(),
                 requestJson = any(),
                 headers = any()
@@ -50,7 +54,7 @@ class PreferencesTest : BaseTest() {
 
         every {
             networkClient.httpCall(
-                url = "https://collector-staging.suprsend.workers.dev/v2/subscriber/U1/full_preference?&show_opt_out_channels=true",
+                url = "$preferenceUrl?show_opt_out_channels=true",
                 authorization = any(),
                 requestMethod = any(),
                 requestJson = any(),
@@ -61,206 +65,111 @@ class PreferencesTest : BaseTest() {
             200,
             body = AssetHelper.readAssetFileToString("preference/full_preference_1.json")
         )
-        SuprSend.getInstance().user.getPreferences().setPreferenceConfig(
-            tenantId = null,
-            showOptOutChannels = true
-        )
 
         action.assertIsSuccess()
     }
 
     @Test
-    fun verifyFetchUserPreference() {
+    fun verifyGetPreferences() = runBlocking<Unit> {
+        val preferences = SuprSend.shared.user.preferences
+        val response = preferences.getPreferences()
 
-        val preferences = SuprSend.getInstance().user.getPreferences()
-        val data = preferences.fetchUserPreference().getData()
-
+        Assert.assertTrue(response.isSuccess())
+        val data = response.body
         Assert.assertEquals(5, data?.sections?.size)
         Assert.assertEquals(5, data?.channelPreferences?.size)
-
-        Assert.assertEquals("refund-promotion", data?.sections?.get(0)?.subCategories?.get(0)?.category)
-        Assert.assertEquals(PreferenceOptions.OPT_OUT, data?.sections?.get(0)?.subCategories?.get(0)?.preferenceOptions)
-        Assert.assertEquals(true, data?.sections?.get(0)?.subCategories?.get(0)?.channels?.all { it.preferenceOptions == PreferenceOptions.OPT_OUT })
-
+        Assert.assertEquals("refund-promotion", data.refundPromotion()?.category)
+        Assert.assertEquals(PreferenceOptions.OPT_OUT, data.refundPromotion()?.preference)
+        Assert.assertEquals(true, data.refundPromotion()?.channels?.all { it.preference == PreferenceOptions.OPT_OUT })
+        Assert.assertEquals(data, preferences.data)
     }
 
-    /**
-     * Covers below cases
-     *  Category
-     *      - OPT_IN and Verify
-     *      - OPT_OUT and Verify
-     *  Category Channel
-     *      - OPT_IN and Verify
-     *      - OPT_OUT and Verify
-     */
+    /** Category and category-channel OPT_IN/OPT_OUT; each server reply is merged into local data before PREFERENCES_UPDATED. */
     @Test
-    fun verifyUpdateCategoryAndChannelPreference() {
-        val preferences = SuprSend.getInstance().user.getPreferences()
-        var data = preferences.fetchUserPreference().getData()
+    fun verifyUpdateCategoryAndChannelPreference() = runBlocking<Unit> {
+        val preferences = SuprSend.shared.user.preferences
+        preferences.getPreferences().let { Assert.assertTrue(it.isSuccess()) }
+        Assert.assertEquals(PreferenceOptions.OPT_OUT, preferences.data.refundPromotion()?.preference)
 
-        var subCategory = data?.sections?.get(0)?.subCategories?.get(0)
-        Assert.assertEquals("refund-promotion", subCategory?.category)
-        Assert.assertEquals(PreferenceOptions.OPT_OUT, subCategory?.preferenceOptions)
+        // Update Category - OPT_IN and Verify
+        stubCategoryPatch("""{"preference":"opt_in"}""", "preference/category_update_opt_in.json")
+        var event = awaitEvent(Emitter.Event.PREFERENCES_UPDATED) {
+            val response = preferences.updateCategoryPreference(category = "refund-promotion", preference = PreferenceOptions.OPT_IN)
+            Assert.assertTrue(response.isSuccess())
+            Assert.assertEquals(PreferenceOptions.OPT_IN, response.body.refundPromotion()?.preference)
+        }
+        Assert.assertEquals(PreferenceOptions.OPT_IN, event.body.refundPromotion()?.preference)
+        Assert.assertEquals(PreferenceOptions.OPT_IN, event.body.refundPromotion()?.channels?.last()?.preference)
 
-
-        //Update Category - OPT_IN and Verify
-        every {
-            networkClient.httpCall(
-                url = "https://collector-staging.suprsend.workers.dev/v2/subscriber/U1/category/refund-promotion?&show_opt_out_channels=true",
-                authorization = any(),
-                requestMethod = any(),
-                requestJson = "{\"preference\":\"opt_in\"}",
-                headers = any()
-            )
-        } returns ApiResponse(
-            status = ResponseStatus.SUCCESS,
-            statusCode = 200,
-            body = AssetHelper.readAssetFileToString("preference/category_update_opt_in.json")
+        // Update Channel - whatsapp preference opt_out and Verify
+        stubCategoryPatch(
+            """{"preference":"opt_in","opt_out_channels":["androidpush","email","webpush","whatsapp"]}""",
+            "preference/category_channel_whatsapp_update_opt_out.json"
         )
-        var response = preferences.updateCategoryPreference(
-            category = "refund-promotion",
-            preference = PreferenceOptions.OPT_IN
-        )
-
-        Assert.assertEquals(true, response.isSuccess())
-        data = preferences.fetchUserPreference(fetchRemote = false).getData()
-        subCategory = data?.sections?.get(0)?.subCategories?.get(0)
-        Assert.assertEquals("refund-promotion", subCategory?.category)
-        Assert.assertEquals(PreferenceOptions.OPT_IN, subCategory?.preferenceOptions)
-
-
-        //Update Channel - whatsapp preference opt_out and Verify
-        every {
-            networkClient.httpCall(
-                url = "https://collector-staging.suprsend.workers.dev/v2/subscriber/U1/category/refund-promotion?&show_opt_out_channels=true",
-                authorization = any(),
-                requestMethod = any(),
-                requestJson = "{\"preference\":\"opt_in\",\"opt_out_channels\":[\"androidpush\",\"email\",\"webpush\",\"whatsapp\"]}",
-                headers = any()
-            )
-        } returns ApiResponse(
-            status = ResponseStatus.SUCCESS,
-            statusCode = 200,
-            body = AssetHelper.readAssetFileToString("preference/category_channel_whatsapp_update_opt_out.json")
-        )
-        response = preferences.updateChannelPreferenceInCategory(
-            category = "refund-promotion",
-            preference = PreferenceOptions.OPT_OUT,
-            channel = "whatsapp"
-        )
-
-        Assert.assertEquals(true, response.isSuccess())
-        data = preferences.fetchUserPreference(fetchRemote = false).getData()
-        subCategory = data?.sections?.get(0)?.subCategories?.get(0)
-        Assert.assertEquals("refund-promotion", subCategory?.category)
-        Assert.assertEquals(PreferenceOptions.OPT_IN, subCategory?.preferenceOptions)
-        var channel = subCategory?.channels?.last()
+        event = awaitEvent(Emitter.Event.PREFERENCES_UPDATED) {
+            preferences.updateChannelPreferenceInCategory(channel = "whatsapp", preference = PreferenceOptions.OPT_OUT, category = "refund-promotion")
+        }
+        var channel = event.body.refundPromotion()?.channels?.last()
+        Assert.assertEquals(PreferenceOptions.OPT_IN, event.body.refundPromotion()?.preference)
         Assert.assertEquals("whatsapp", channel?.channel)
-        Assert.assertEquals(PreferenceOptions.OPT_OUT, channel?.preferenceOptions)
+        Assert.assertEquals(PreferenceOptions.OPT_OUT, channel?.preference)
 
-        //Update Channel - whatsapp preference opt_in and Verify
-        every {
-            networkClient.httpCall(
-                url = "https://collector-staging.suprsend.workers.dev/v2/subscriber/U1/category/refund-promotion?&show_opt_out_channels=true",
-                authorization = any(),
-                requestMethod = any(),
-                requestJson = "{\"preference\":\"opt_in\",\"opt_out_channels\":[\"androidpush\",\"email\",\"webpush\"]}",
-                headers = any()
-            )
-        } returns ApiResponse(
-            status = ResponseStatus.SUCCESS,
-            statusCode = 200,
-            body = AssetHelper.readAssetFileToString("preference/category_channel_whatsapp_update_opt_in.json")
+        // Update Channel - whatsapp preference opt_in and Verify
+        stubCategoryPatch(
+            """{"preference":"opt_in","opt_out_channels":["androidpush","email","webpush"]}""",
+            "preference/category_channel_whatsapp_update_opt_in.json"
         )
-        response = preferences.updateChannelPreferenceInCategory(
-            category = "refund-promotion",
-            preference = PreferenceOptions.OPT_IN,
-            channel = "whatsapp"
-        )
-
-        Assert.assertEquals(true, response.isSuccess())
-        data = preferences.fetchUserPreference(fetchRemote = false).getData()
-        subCategory = data?.sections?.get(0)?.subCategories?.get(0)
-        Assert.assertEquals("refund-promotion", subCategory?.category)
-        Assert.assertEquals(PreferenceOptions.OPT_IN, subCategory?.preferenceOptions)
-        channel = subCategory?.channels?.last()
+        event = awaitEvent(Emitter.Event.PREFERENCES_UPDATED) {
+            preferences.updateChannelPreferenceInCategory(channel = "whatsapp", preference = PreferenceOptions.OPT_IN, category = "refund-promotion")
+        }
+        channel = event.body.refundPromotion()?.channels?.last()
         Assert.assertEquals("whatsapp", channel?.channel)
-        Assert.assertEquals(PreferenceOptions.OPT_IN, channel?.preferenceOptions)
+        Assert.assertEquals(PreferenceOptions.OPT_IN, channel?.preference)
 
-
-        //Update - OPT_OUT and Verify
-        every {
-            networkClient.httpCall(
-                url = "https://collector-staging.suprsend.workers.dev/v2/subscriber/U1/category/refund-promotion?&show_opt_out_channels=true",
-                authorization = any(),
-                requestMethod = any(),
-                requestJson = "{\"preference\":\"opt_out\",\"opt_out_channels\":[\"androidpush\",\"email\",\"webpush\"]}",
-                headers = any()
-            )
-        } returns ApiResponse(
-            status = ResponseStatus.SUCCESS,
-            statusCode = 200,
-            body = AssetHelper.readAssetFileToString("preference/category_update_opt_out.json")
+        // Update - OPT_OUT and Verify
+        stubCategoryPatch(
+            """{"preference":"opt_out","opt_out_channels":["androidpush","email","webpush"]}""",
+            "preference/category_update_opt_out.json"
         )
-        response = preferences.updateCategoryPreference(
-            category = "refund-promotion",
-            preference = PreferenceOptions.OPT_OUT
-        )
-
-        Assert.assertEquals(true, response.isSuccess())
-        data = preferences.fetchUserPreference(fetchRemote = false).getData()
-        subCategory = data?.sections?.get(0)?.subCategories?.get(0)
-        Assert.assertEquals("refund-promotion", subCategory?.category)
-        Assert.assertEquals(PreferenceOptions.OPT_OUT, subCategory?.preferenceOptions)
-
+        event = awaitEvent(Emitter.Event.PREFERENCES_UPDATED) {
+            preferences.updateCategoryPreference(category = "refund-promotion", preference = PreferenceOptions.OPT_OUT)
+        }
+        Assert.assertEquals(PreferenceOptions.OPT_OUT, event.body.refundPromotion()?.preference)
+        Assert.assertEquals(event.body, preferences.data)
     }
 
-    /**
-     * Covers below cases
-     * ALL and verify
-     * REQUIRED and verify
-     */
+    /** Overall channel ALL (unchanged, nothing sent) and REQUIRED. */
     @Test
-    fun verifyChannelPreferenceRestricted() {
+    fun verifyChannelPreferenceRestricted() = runBlocking<Unit> {
+        val preferences = SuprSend.shared.user.preferences
+        preferences.getPreferences().let { Assert.assertTrue(it.isSuccess()) }
 
-        val preferences = SuprSend.getInstance().user.getPreferences()
-        var data = preferences.fetchUserPreference().getData()
-
-        var channel = data?.channelPreferences?.get(0)
+        var channel = preferences.data?.channelPreferences?.get(0)
         Assert.assertEquals("androidpush", channel?.channel)
         Assert.assertEquals(false, channel?.isRestricted)
 
+        // Update - ALL: already unrestricted, so it succeeds without a request
+        val unchanged = preferences.updateOverallChannelPreference("androidpush", ChannelLevelPreferenceOptions.ALL)
+        Assert.assertTrue(unchanged.isSuccess())
+        Assert.assertEquals(false, unchanged.body?.channelPreferences?.get(0)?.isRestricted)
 
-        //Update - ALL and Verify
+        // Update - REQUIRED and Verify. After the PATCH the SDK refetches full preferences.
         every {
             networkClient.httpCall(
-                url = "https://collector-staging.suprsend.workers.dev/v2/subscriber/U1/channel_preference",
+                url = "${preferenceUrl}channel_preference/",
                 authorization = any(),
-                requestMethod = any(),
-                requestJson = "{\"channel_preferences\":[{\"channel\":\"androidpush\",\"is_restricted\":true}]}",
+                requestMethod = "PATCH",
+                requestJson = """{"channel_preferences":[{"channel":"androidpush","is_restricted":true}]}""",
                 headers = any()
             )
         } returns ApiResponse(
             status = ResponseStatus.SUCCESS,
             statusCode = 200,
-            body = AssetHelper.readAssetFileToString("preference/channel_preference_is_restricted_false.json")
+            body = AssetHelper.readAssetFileToString("preference/channel_preference_is_restricted_true.json")
         )
-        var response = preferences.updateOverallChannelPreference(
-            "androidpush",
-            ChannelPreferenceOptions.ALL
-        )
-
-        Assert.assertEquals(true, response.isSuccess())
-        data = preferences.fetchUserPreference(fetchRemote = false).getData()
-        channel = data?.channelPreferences?.get(0)
-        Assert.assertEquals("androidpush", channel?.channel)
-        Assert.assertEquals(false, channel?.isRestricted)
-
-
-        //Update - REQUIRED and Verify
         every {
             networkClient.httpCall(
-                url = any(),
+                url = "$preferenceUrl?show_opt_out_channels=true",
                 authorization = any(),
                 requestMethod = any(),
                 requestJson = any(),
@@ -271,16 +180,28 @@ class PreferencesTest : BaseTest() {
             statusCode = 200,
             body = AssetHelper.readAssetFileToString("preference/channel_preference_is_restricted_true.json")
         )
-        response = preferences.updateOverallChannelPreference(
-            "androidpush",
-            ChannelPreferenceOptions.REQUIRED
-        )
-
-        Assert.assertEquals(true, response.isSuccess())
-        data = preferences.fetchUserPreference(fetchRemote = false).getData()
-        channel = data?.channelPreferences?.get(0)
+        val event = awaitEvent(Emitter.Event.PREFERENCES_UPDATED) {
+            val response = preferences.updateOverallChannelPreference("androidpush", ChannelLevelPreferenceOptions.REQUIRED)
+            Assert.assertEquals(true, response.body?.channelPreferences?.get(0)?.isRestricted)
+        }
+        channel = event.body?.channelPreferences?.get(0)
         Assert.assertEquals("androidpush", channel?.channel)
         Assert.assertEquals(true, channel?.isRestricted)
     }
 
+    private fun stubCategoryPatch(requestJson: String, replyAsset: String) {
+        every {
+            networkClient.httpCall(
+                url = "${preferenceUrl}category/refund-promotion/?show_opt_out_channels=true",
+                authorization = any(),
+                requestMethod = "PATCH",
+                requestJson = requestJson,
+                headers = any()
+            )
+        } returns ApiResponse(
+            status = ResponseStatus.SUCCESS,
+            statusCode = 200,
+            body = AssetHelper.readAssetFileToString(replyAsset)
+        )
+    }
 }

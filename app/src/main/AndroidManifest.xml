@@ -4,77 +4,53 @@
     package="app.suprsend.android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!--If you are targeting to API 33 (Android 13) you will additional need to add POST_NOTIFICATIONS -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <!-- Android 13+: asked at runtime on the Home screen -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:name=".MyApplication"
+        android:name=".ExampleApp"
         android:allowBackup="false"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
-        <activity
-            android:name=".SettingsActivity"
-            android:exported="false" />
-        <activity
-            android:name=".preference.UserPreferenceActivity"
-            android:exported="false" />
-        <activity
-            android:name=".OrderSuccessFullActivity"
-            android:exported="false" />
-        <activity
-            android:name=".PlaceOrderActivity"
-            android:exported="false" />
-        <activity
-            android:name=".SSInboxActivity"
-            android:exported="false" />
-        <activity
-            android:name=".ProductDetailsActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
+        android:theme="@style/Theme.Example">
 
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data
-                    android:host="suprsend.in"
-                    android:pathPrefix="/product"
-                    android:scheme="http" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data
-                    android:host="suprsend.in"
-                    android:pathPrefix="/product"
-                    android:scheme="https" />
-            </intent-filter>
-        </activity>
+        <!-- Launcher and router. Deep links: suprsendandroidexample://home, suprsendandroidexample://preferences -->
         <activity
-            android:name=".HomeActivity"
-            android:exported="false" />
-        <activity
-            android:name=".WelcomeActivity"
+            android:name=".MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="suprsendandroidexample" />
             </intent-filter>
         </activity>
 
         <activity
             android:name=".LoginActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".HomeActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".PreferencesActivity"
             android:exported="false" />
 
-        <!--FCM Start-->
-        <!--Suprsend push notification handler(app.suprsend.fcm.SSFirebaseMessagingService)-->
+        <activity
+            android:name=".PreferenceOptionsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- SuprSend push: shows notifications and syncs the FCM token -->
         <service
             android:name="app.suprsend.fcm.SSFirebaseMessagingService"
             android:enabled="true"
@@ -84,8 +60,6 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
-        <!--FCM End-->
-
     </application>
 
 </manifest>

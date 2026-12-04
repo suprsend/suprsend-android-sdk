@@ -12,21 +12,6 @@ android {
     compileSdkVersion(Deps.Android.compileSdk)
     buildToolsVersion(Deps.Android.buildToolsVersion)
 
-//    buildFeatures {
-////        dataBinding = true
-//        buildConfig = true
-//    }
-//
-//    packaging {
-//        resources {
-//            excludes += "META-INF/LICENSE-notice.md"
-//            excludes += "META-INF/LICENSE.md"
-//        }
-//    }
-//
-//    kotlinOptions {
-//        jvmTarget = "1.8"
-//    }
     defaultConfig {
         minSdkVersion(Deps.Android.minSdk)
         targetSdkVersion(Deps.Android.targetSdk)
@@ -63,13 +48,10 @@ android {
 dependencies {
     compileOnly(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar","*.aar"))))
     implementation("org.jetbrains.kotlin:kotlin-stdlib:${Deps.JetBrains.Kotlin.VERSION}")
+    // Kept out of the public API (no kotlinx types in signatures), so apps choose their own coroutines version.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.3.9")
     implementation("com.google.firebase:firebase-messaging:${Deps.Firebase.messaging}")
-    implementation("com.googlecode.libphonenumber:libphonenumber:8.12.38")
     implementation("androidx.core:core:1.1.0")
-    implementation ("io.socket:socket.io-client:2.0.0") {
-        exclude("org.json","json")
-    }
     implementation("com.auth0.android:jwtdecode:2.0.2")
 
     testImplementation("junit:junit:4.13.2")
@@ -90,29 +72,22 @@ afterEvaluate {
     val sourcesJar by tasks.creating(Jar::class) {
         archiveClassifier.set("sources")
         from(android.sourceSets.getByName("main").java.srcDirs)
-        // Kotlin sources are included in java.srcDirs for Android projects
     }
 
-    // Task to create javadoc JAR (empty for Android/Kotlin, but required by Maven Central)
+    // Empty javadoc JAR: required by Maven Central.
     val javadocJar by tasks.creating(Jar::class) {
         archiveClassifier.set("javadoc")
-        // For Android/Kotlin libraries, javadoc might be empty or minimal
-        // You can add actual javadoc generation here if needed
     }
 
     publishing {
         publications {
-            // Creates a Maven publication called "release".
             create<MavenPublication>("release") {
-                // Applies the component for the release build variant.
                 from(components["release"])
 
-                // You can then customize attributes of the publication as shown below.
                 groupId = Deps.Publication.PUBLISH_GROUP_ID
                 artifactId = Deps.Publication.PUBLISH_ARTIFACT_ID
                 version = Deps.Publication.PUBLISH_ARTIFACT_VERSION
 
-                // Add sources and javadoc artifacts
                 artifact(sourcesJar)
                 artifact(javadocJar)
 
@@ -132,9 +107,7 @@ afterEvaluate {
                             name.set(Deps.Publication.POM_DEVELOPER_NAME)
                             email.set(Deps.Publication.POM_DEVELOPER_EMAIL)
                         }
-                        // Add all other devs here...
                     }
-                    // Version control info - if you're using GitHub, follow the format as seen here
                     scm {
                         connection.set(Deps.Publication.POM_SCM_CONNECTION)
                         developerConnection.set(Deps.Publication.POM_SCM_DEV_CONNECTION)

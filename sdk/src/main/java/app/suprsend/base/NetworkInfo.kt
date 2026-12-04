@@ -14,7 +14,7 @@ internal object NetworkInfo {
         val info = cm.activeNetworkInfo
 
         if (info == null || !info.isConnected)
-            return NetworkType.UNKNOWN // not connected
+            return NetworkType.UNKNOWN
 
         if (info.type == ConnectivityManager.TYPE_WIFI)
             return NetworkType.WIFI
@@ -42,7 +42,7 @@ internal object NetworkInfo {
                 TelephonyManager.NETWORK_TYPE_LTE,
                 TelephonyManager.NETWORK_TYPE_IWLAN,
                 19 -> NetworkType.G4 // LTE_CA
-                20 -> NetworkType.G5 // api<29: replace by 20
+                20 -> NetworkType.G5 // NETWORK_TYPE_NR (API 29)
                 else -> NetworkType.UNKNOWN
             }
         }
@@ -58,11 +58,6 @@ internal object NetworkInfo {
     }
 }
 
-enum class NetworkType(val readableName: String) {
-    WIFI("wifi"),
-    G2("2G"),
-    G3("3G"),
-    G4("4G"),
-    G5("5G"),
-    UNKNOWN("-")
+internal enum class NetworkType {
+    WIFI, G2, G3, G4, G5, UNKNOWN
 }

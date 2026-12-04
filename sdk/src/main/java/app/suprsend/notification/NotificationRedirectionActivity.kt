@@ -7,12 +7,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import app.suprsend.SSInternal
 import app.suprsend.SuprSend
 import app.suprsend.base.SSConstants
 import app.suprsend.log.Logger
 import app.suprsend.utils.mapToEnum
-import org.json.JSONObject
 import java.io.Serializable
 
 class NotificationRedirectionActivity : Activity() {
@@ -34,47 +32,26 @@ class NotificationRedirectionActivity : Activity() {
     }
 
     private fun handleFlowPayload(activityExtras: Bundle) {
-        if (activityExtras.containsKey(NotificationRedirection.FLOW_NAME)) {
-            when (activityExtras.getString(NotificationRedirection.FLOW_NAME, "").mapToEnum<NotificationRedirection>()) {
-                NotificationRedirection.NOTIFICATION_CLICKED -> {
-                    handleNotificationActionClicked(activityExtras)
-                }
-
-                else -> {
-                    // do nothing
-                    Logger.i(SSConstants.TAG_SUPRSEND, "payload not handled")
-                }
-            }
-        } else {
+        if (!activityExtras.containsKey(NotificationRedirection.FLOW_NAME)) {
             Logger.i(SSConstants.TAG_SUPRSEND, "payload not found")
+            return
+        }
+        val flow = activityExtras.getString(NotificationRedirection.FLOW_NAME, "").mapToEnum<NotificationRedirection>()
+        if (flow == NotificationRedirection.NOTIFICATION_CLICKED) {
+            handleNotificationActionClicked(activityExtras)
+        } else {
+            Logger.i(SSConstants.TAG_SUPRSEND, "payload not handled")
         }
     }
-
 
     private fun handleNotificationActionClicked(activityExtras: Bundle) {
         Logger.i(SSConstants.TAG_SUPRSEND, "Notification Clicked")
         val notificationActionVo = getNotificationActionVo(activityExtras)
         notificationActionVo ?: return
 
-        SSInternal.suprSendData.notificationCallbackListener?.onNotificationClicked(
-            notificationActionVo,
-            getPushData(activityExtras)
-        )
+        // Calls the app's listener and tracks $notification_clicked.
+        SuprSend.shared.notificationClicked(notificationActionVo, getPushData(activityExtras))
 
-        // Notification Clicked
-        // Using instance since we have to schedule it on sdk thread
-        SuprSend.getInstance().trackEventAsync(
-            eventName = SSConstants.S_EVENT_NOTIFICATION_CLICKED,
-            properties = JSONObject().apply {
-                put("id", notificationActionVo.notificationId)
-                if (notificationActionVo.notificationActionType == NotificationActionType.BUTTON) {
-                    put("label_id", notificationActionVo.id)
-                }
-            }
-        )
-
-
-        // Remove notification
         val notificationManager = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager
         if (notificationActionVo.notificationActionType == NotificationActionType.BUTTON)
             notificationManager?.cancel((notificationActionVo.notificationId ?: "").hashCode())
