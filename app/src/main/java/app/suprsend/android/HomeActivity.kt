@@ -9,13 +9,12 @@ import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import app.suprsend.SuprSend
 import app.suprsend.android.databinding.ActivityHomeBinding
 import app.suprsend.android.databinding.ViewButtonPairBinding
 import app.suprsend.model.ApiResponse
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -26,7 +25,6 @@ import org.json.JSONObject
 class HomeActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityHomeBinding
-    private val scope = MainScope()
     private val user get() = SuprSend.shared.user
 
     private class TestAction(val title: String, val call: suspend () -> ApiResponse)
@@ -62,11 +60,6 @@ class HomeActivity : AppCompatActivity() {
         if (savedInstanceState == null) requestNotificationPermission()
     }
 
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
-    }
-
     // region tenant
 
     private fun currentTenant() = ExampleStorage.tenantId(this)
@@ -98,7 +91,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun awaitTenantSwitch(switch: Deferred<ApiResponse>) {
         binding.switchTenantButton.isEnabled = false
-        scope.launch {
+        lifecycleScope.launch {
             val response = switch.await()
             renderTenant()
             if (!response.isSuccess()) {
@@ -161,7 +154,7 @@ class HomeActivity : AppCompatActivity() {
      * with the reason on failure (e.g. "Token is expired" from the server, or a validation message from the SDK).
      */
     private fun runTest(action: TestAction) {
-        scope.launch {
+        lifecycleScope.launch {
             val ready = SuprSendSession.ready()
             if (!ready.isSuccess()) {
                 showToast("${action.title} failed: ${ready.error?.message ?: "not signed in"}")
@@ -185,7 +178,7 @@ class HomeActivity : AppCompatActivity() {
         binding.logoutButton.isEnabled = false
         binding.logoutButton.text = ""
         binding.logoutProgress.showIf(true)
-        scope.launch {
+        lifecycleScope.launch {
             logout.await()
             AppRouter.openLogin(this@HomeActivity)
         }

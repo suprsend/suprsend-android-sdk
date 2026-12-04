@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.SimpleItemAnimator
 import app.suprsend.Emitter
@@ -17,15 +18,12 @@ import app.suprsend.user.preference.PreferenceAPIResponse
 import app.suprsend.user.preference.PreferenceData
 import app.suprsend.user.preference.PreferenceOptions
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 class PreferencesActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityPreferencesBinding
     private lateinit var adapter: PreferenceAdapter
-    private val scope = MainScope()
     private val preferences get() = SuprSend.shared.user.preferences
     private val emitter get() = SuprSend.shared.emitter
     private val listeners = mutableListOf<Emitter.Listener>()
@@ -78,11 +76,6 @@ class PreferencesActivity : AppCompatActivity() {
         super.onStop()
     }
 
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
-    }
-
     /** Gets the preferences with [options]; the SDK reuses them for the updates made on this screen. */
     private fun load(options: PreferenceRequestOptions) {
         loadedWith = options
@@ -90,7 +83,7 @@ class PreferencesActivity : AppCompatActivity() {
         binding.preferenceList.showIf(false)
         binding.failedText.showIf(false)
         binding.loadingProgress.showIf(true)
-        loadJob = scope.launch {
+        loadJob = lifecycleScope.launch {
             // Opened straight after a restart (deep link, or restored by Android): the launch identify may still be running.
             val ready = SuprSendSession.ready()
             val response = if (ready.isSuccess()) preferences.getPreferences(options.toArgs()) else null

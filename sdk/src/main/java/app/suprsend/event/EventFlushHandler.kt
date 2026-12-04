@@ -2,9 +2,11 @@ package app.suprsend.event
 
 import app.suprsend.SSInternal
 import app.suprsend.base.NetworkInfo
-import app.suprsend.base.PeriodicJob
 import app.suprsend.base.SSConstants
+import app.suprsend.base.launchOnSdk
 import app.suprsend.log.Logger
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 
 /**
  * Sends the notification events [PayloadOfflineStore] queued while offline, every
@@ -15,13 +17,20 @@ internal object EventFlushHandler {
 
     const val TAG = "offline_event_flush"
 
-    private val periodicJob = PeriodicJob(
-        periodInSec = SSConstants.OFFLINE_NOTIFICATION_EVENTS_FLUSH_PERIOD_IN_SEC,
-        jobName = TAG
-    ) { tick() }
+    /** The flush loop, in the SDK's scope; started once, by the first [start]. */
+    private var flushJob: Job? = null
 
+    @Synchronized
     fun start() {
-        periodicJob.start()
+        if (flushJob != null) return
+        val periodInSec = SSConstants.OFFLINE_NOTIFICATION_EVENTS_FLUSH_PERIOD_IN_SEC
+        Logger.i(SSConstants.TAG_SUPRSEND, "$TAG - Periodic Job started every $periodInSec sec")
+        flushJob = launchOnSdk(TAG) {
+            while (true) {
+                delay(periodInSec * 1000L)
+                tick()
+            }
+        }
     }
 
     private fun tick() {

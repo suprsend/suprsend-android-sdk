@@ -19,9 +19,12 @@ import app.suprsend.notification.NotificationActionVo
 import app.suprsend.user.User
 import app.suprsend.user.preference.Preferences
 import app.suprsend.utils.ClientUserAgentBuilder
+import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONObject
+import kotlin.coroutines.resume
 
 class SuprSend private constructor() {
 
@@ -198,18 +201,17 @@ class SuprSend private constructor() {
 
         private fun registerFCMToken() {
             launchOnSdk("fetchFCMToken") {
-                if (FirebaseApp.getApps(SSInternal.context).isNotEmpty()) {
-                    FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-                        if (!task.isSuccessful) {
-                            Logger.i(SSConstants.TAG_SUPRSEND, "Fetching FCM registration token failed")
-                            return@addOnCompleteListener
-                        }
-                        val token = task.result
-                        if (!token.isNullOrBlank()) {
-                            launchOnSdk("registerFCMToken") { SSInternal.registerDeviceFcmToken(token) }
-                        }
-                    }
+                if (FirebaseApp.getApps(SSInternal.context).isEmpty()) return@launchOnSdk
+                // Waits for Firebase in this coroutine; no thread is held meanwhile.
+                val task = suspendCancellableCoroutine<Task<String>> { continuation ->
+                    FirebaseMessaging.getInstance().token.addOnCompleteListener { continuation.resume(it) }
                 }
+                if (!task.isSuccessful) {
+                    Logger.i(SSConstants.TAG_SUPRSEND, "Fetching FCM registration token failed")
+                    return@launchOnSdk
+                }
+                val token = task.result
+                if (!token.isNullOrBlank()) SSInternal.registerDeviceFcmToken(token)
             }
         }
 

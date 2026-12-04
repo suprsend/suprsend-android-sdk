@@ -71,6 +71,8 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.3.1")
     implementation("com.google.android.material:material:${Deps.material}")
     implementation("androidx.recyclerview:recyclerview:1.2.1")
+    // lifecycleScope for screens. 2.2.0 is the last line built with Kotlin 1.3, which this project uses.
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.2.0")
     implementation("androidx.multidex:multidex:2.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.3.9")
     implementation("com.google.firebase:firebase-messaging:${Deps.Firebase.messaging}")

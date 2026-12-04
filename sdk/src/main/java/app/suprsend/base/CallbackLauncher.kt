@@ -3,6 +3,9 @@ package app.suprsend.base
 import app.suprsend.log.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,15 +39,21 @@ internal fun <T> launchWithCallback(
     }
 }
 
-/** Runs [block] on [sdkDispatcher] without reporting a result, for calls the SDK makes on its own (push events, FCM token). */
-internal fun launchOnSdk(name: String, block: suspend () -> Unit) {
-    sdkCoroutineScope.launch(sdkDispatcher) {
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.e(SSConstants.TAG_SUPRSEND, name, e)
-        }
+/**
+ * Runs [block] on [sdkDispatcher] in the SDK's scope without reporting a result: for work the SDK starts on its own and
+ * that must outlive any caller (FCM token, push events, debounced preference updates, the offline-event flush). An
+ * exception is logged instead of crashing the app. Returns the job, for work that can be cancelled.
+ */
+internal fun launchOnSdk(
+    name: String,
+    start: CoroutineStart = CoroutineStart.DEFAULT,
+    block: suspend CoroutineScope.() -> Unit
+): Job = sdkCoroutineScope.launch(sdkDispatcher, start) {
+    try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.e(SSConstants.TAG_SUPRSEND, name, e)
     }
 }
