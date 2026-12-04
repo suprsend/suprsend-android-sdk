@@ -12,6 +12,9 @@ internal object SSConstants {
     const val EVENT = "event"
     const val DISTINCT_ID = "distinct_id"
     const val TENANT_ID = "tenant_id"
+
+    /** The tenant used in a URL path when no tenant is set, like the web and Swift SDKs. */
+    const val DEFAULT_TENANT = "default"
     const val INSERT_ID = "\$insert_id"
     const val TIME = "\$time"
     const val IDENTIFIED_ID = "\$identified_id"

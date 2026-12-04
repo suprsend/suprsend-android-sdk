@@ -9,14 +9,17 @@ import app.suprsend.base.LocalStorage
 import app.suprsend.base.NetworkClient
 import app.suprsend.base.NetworkInfo
 import app.suprsend.base.SSConstants
+import app.suprsend.base.UrlUtils
 import app.suprsend.event.PayloadOfflineStore
 import app.suprsend.log.Logger
 import app.suprsend.log.LoggerCallback
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ErrorType
 import app.suprsend.model.ResponseStatus
+import app.suprsend.user.LocationPermission
 import app.suprsend.user.preference.Preferences
 import app.suprsend.utils.filterSSReservedKeys
+import app.suprsend.utils.isoUtc
 import com.auth0.android.jwt.JWT
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -219,6 +222,25 @@ internal object SSInternal {
     }
 
     /**
+     * Sends [payload] (from [buildLocationPayload]) to `v1/user/{id}/tenant/{tenant}/location`, like setLocation in the
+     * web and Swift SDKs: for the active tenant, else the `default` tenant. Not queued when offline.
+     */
+    @WorkerThread
+    fun sendLocation(payload: JSONObject): ApiResponse {
+        val distinctId = suprSendData.distinctId
+        if (distinctId.isNullOrBlank()) return notIdentifiedResponse()
+        val tenantId = suprSendData.tenantId?.ifBlank { null } ?: SSConstants.DEFAULT_TENANT
+        refreshExpiringUserToken(distinctId)
+        val path = "v1/user/${UrlUtils.encodeComponent(distinctId)}/tenant/${UrlUtils.encodeComponent(tenantId)}/location"
+        return networkClient.httpCall(
+            url = "${suprSendData.host.trimEnd('/')}/$path",
+            authorization = suprSendData.publicApiKey ?: "",
+            requestJson = payload.toString(),
+            headers = requestHeaders()
+        )
+    }
+
+    /**
      * Runs before each request, like `refreshExpiringUserToken` in the web and Swift SDKs. When the user token expires
      * within 30 s (or already has), asks the app's [RefreshUserToken] for a new one, passing the old token and its
      * payload. As in Swift, the new token is applied only if the user and token haven't changed meanwhile (for example
@@ -327,6 +349,24 @@ internal object SSInternal {
             eventPayload.put(operator, propertiesJA)
         }
         return eventPayload
+    }
+
+    /** The body of a location request. Keys as in the web SDK: `device_id` without `$`, and `permission` only when given. */
+    internal fun buildLocationPayload(
+        lat: Double,
+        lng: Double,
+        accuracyMeters: Double,
+        recordedAt: Long,
+        permission: LocationPermission?
+    ): JSONObject = JSONObject().apply {
+        put("lat", lat)
+        put("lng", lng)
+        put("accuracy_m", accuracyMeters)
+        put("recorded_at", isoUtc(recordedAt))
+        put("device_id", DeviceInfo.getDeviceId())
+        put(SSConstants.INSERT_ID, UUID.randomUUID().toString())
+        put(SSConstants.TIME, System.currentTimeMillis())
+        if (permission != null) put("permission", permission.wireValue)
     }
 
     /** Headers for every request, like the web SDK's ApiClient.getHeaders(): the two user-agent headers and the user token. */

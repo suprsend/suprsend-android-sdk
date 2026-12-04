@@ -3,12 +3,12 @@ package app.suprsend.user.preference
 import app.suprsend.SSInternal
 import app.suprsend.base.NetworkClient
 import app.suprsend.base.SSConstants
+import app.suprsend.base.UrlUtils
 import app.suprsend.log.Logger
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ErrorType
 import app.suprsend.model.ResponseError
 import org.json.JSONObject
-import java.net.URLEncoder
 
 /** HTTP layer for `v1/user/{distinct_id}/preference/…`. */
 internal object UserPreferenceRemote {
@@ -56,8 +56,7 @@ internal object UserPreferenceRemote {
 
     fun categoryPath(category: String) = "category/${encode(category)}"
 
-    /** Percent-encodes a path segment or query component (space → `%20`). */
-    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+    private fun encode(value: String): String = UrlUtils.encodeComponent(value)
 }
 
 /** Outcome of a preferences request: HTTP code, JSON body, or error. */

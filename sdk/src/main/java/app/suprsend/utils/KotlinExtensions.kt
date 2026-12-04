@@ -3,6 +3,10 @@ package app.suprsend.utils
 import app.suprsend.log.Logger
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 internal fun JSONObject.filterSSReservedKeys(): JSONObject {
     val filteredJson = JSONObject()
@@ -89,3 +93,12 @@ internal fun JSONObject.safeLong(key: String): Long? {
         getLong(key)
     else null
 }
+
+/**
+ * [epochMs] as an ISO 8601 UTC string with milliseconds, like JS `Date.toISOString()`: `2023-11-14T22:13:20.000Z`.
+ * A new formatter each call, as SimpleDateFormat isn't thread-safe (java.time needs API 26).
+ */
+internal fun isoUtc(epochMs: Long): String =
+    SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        .apply { timeZone = TimeZone.getTimeZone("UTC") }
+        .format(Date(epochMs))

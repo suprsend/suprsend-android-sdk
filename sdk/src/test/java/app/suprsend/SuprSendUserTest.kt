@@ -15,6 +15,8 @@ import app.suprsend.model.ErrorType
 import app.suprsend.model.ResponseError
 import app.suprsend.model.ResponseStatus
 import app.suprsend.testing.FakeNetworkClient
+import app.suprsend.user.LocationPermission
+import app.suprsend.utils.isoUtc
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,7 +34,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.math.BigDecimal
+import java.text.SimpleDateFormat
 import java.util.Base64
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -932,6 +937,182 @@ class SuprSendUserTest {
         pumpMainLooperUntil { called.get() }
         assertTrue(called.get())
     }
+
+    // region setLocation
+
+    @Test
+    fun setLocationPostsToTheActiveTenant() = runBlocking<Unit> {
+        SSInternal.suprSendData.distinctId = "team/ada"
+        SSInternal.suprSendData.tenantId = "tenant a"
+
+        val response = user.setLocation(12.9716, 77.5946, 25.0, 1_700_000_000_000L, LocationPermission.WHILE_USING)
+
+        assertTrue(response.isSuccess())
+        val request = server.requests.single()
+        assertEquals("POST", request.method)
+        assertEquals("https://host.test/v1/user/team%2Fada/tenant/tenant%20a/location", request.url)
+        val body = body(request)
+        assertEquals(
+            setOf("lat", "lng", "accuracy_m", "recorded_at", "permission", "device_id", SSConstants.INSERT_ID, SSConstants.TIME),
+            body.keys().asSequence().toSet()
+        )
+        assertEquals(12.9716, body.getDouble("lat"), 0.0)
+        assertEquals(77.5946, body.getDouble("lng"), 0.0)
+        assertEquals(25.0, body.getDouble("accuracy_m"), 0.0)
+        assertEquals("2023-11-14T22:13:20.000Z", body.getString("recorded_at"))
+        assertEquals("while_using", body.getString("permission"))
+        assertEquals("test-device", body.getString("device_id"))
+        assertTrue(body.getString(SSConstants.INSERT_ID).isNotBlank())
+        assertTrue(body.getLong(SSConstants.TIME) > 0)
+    }
+
+    @Test
+    fun setLocationWithoutTenantOrOptionalValuesUsesTheDefaults() = runBlocking<Unit> {
+        SSInternal.suprSendData.distinctId = "ada"
+        val before = System.currentTimeMillis()
+
+        assertTrue(user.setLocation(0.0, 0.0, 0.0).isSuccess())
+
+        val after = System.currentTimeMillis()
+        val request = server.requests.single()
+        assertEquals("https://host.test/v1/user/ada/tenant/default/location", request.url)
+        val body = body(request)
+        assertFalse("permission is left out when not given", body.has("permission"))
+        val recordedAt = isoFormat().parse(body.getString("recorded_at"))!!.time
+        assertTrue("recorded_at defaults to now", recordedAt in before..after)
+    }
+
+    @Test
+    fun setLocationWithABlankTenantUsesTheDefaultTenant() = runBlocking<Unit> {
+        SSInternal.suprSendData.distinctId = "U1"
+        SSInternal.suprSendData.tenantId = ""
+
+        user.setLocation(1.0, 2.0, 3.0)
+
+        assertEquals("https://host.test/v1/user/U1/tenant/default/location", server.requests.single().url)
+    }
+
+    @Test
+    fun setLocationFollowsChangeTenant() = runBlocking<Unit> {
+        SSInternal.suprSendData.distinctId = "U1"
+        SSInternal.suprSendData.tenantId = "T1"
+        assertTrue(suprSend.changeTenant("T2", PushTokenAction.NONE).isSuccess())
+
+        user.setLocation(1.0, 2.0, 3.0)
+
+        assertEquals("https://host.test/v1/user/U1/tenant/T2/location", server.requests.single { it.url.endsWith("/location") }.url)
+    }
+
+    @Test
+    fun setLocationRejectsOutOfRangeValuesWithoutSending() = runBlocking<Unit> {
+        SSInternal.suprSendData.distinctId = "U1"
+        val lat = "lat must be a number between -90 and 90"
+        val lng = "lng must be a number between -180 and 180"
+        val accuracy = "accuracyMeters must be a number greater than or equal to 0"
+        val cases = listOf(
+            listOf(91.0, 0.0, 10.0) to lat,
+            listOf(-90.5, 0.0, 10.0) to lat,
+            listOf(Double.NaN, 0.0, 10.0) to lat,
+            listOf(Double.POSITIVE_INFINITY, 0.0, 10.0) to lat,
+            listOf(0.0, 181.0, 10.0) to lng,
+            listOf(0.0, -180.5, 10.0) to lng,
+            listOf(0.0, Double.NaN, 10.0) to lng,
+            listOf(0.0, 0.0, -1.0) to accuracy,
+            listOf(0.0, 0.0, Double.NaN) to accuracy,
+            listOf(0.0, 0.0, Double.POSITIVE_INFINITY) to accuracy,
+            // The first invalid value is reported, in the web SDK's order.
+            listOf(91.0, 181.0, -1.0) to lat
+        )
+
+        for ((values, message) in cases) {
+            val response = user.setLocation(values[0], values[1], values[2])
+            assertEquals("$values", ErrorType.VALIDATION_ERROR, response.error?.type)
+            assertEquals("$values", message, response.error?.message)
+        }
+        assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun setLocationAcceptsTheRangeLimits() = runBlocking<Unit> {
+        SSInternal.suprSendData.distinctId = "U1"
+
+        assertTrue(user.setLocation(90.0, 180.0, 0.0).isSuccess())
+        assertTrue(user.setLocation(-90.0, -180.0, 0.0).isSuccess())
+
+        assertEquals(2, server.requests.size)
+    }
+
+    @Test
+    fun setLocationBeforeIdentifyFailsWithoutSending() = runBlocking<Unit> {
+        val response = user.setLocation(1.0, 2.0, 3.0)
+
+        assertEquals(ErrorType.VALIDATION_ERROR, response.error?.type)
+        assertEquals("User isn't authenticated. Call identify method before performing any action", response.error?.message)
+        // Values are checked first, like the web SDK.
+        assertEquals("lat must be a number between -90 and 90", user.setLocation(91.0, 2.0, 3.0).error?.message)
+        assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun setLocationReturnsTheServerReplyAsItIs() = runBlocking<Unit> {
+        SSInternal.suprSendData.distinctId = "U1"
+        val reply = ApiResponse.error(ErrorType.TOKEN_INVALID, "Token is invalid", statusCode = 401)
+        server.handler = { reply }
+
+        assertEquals(reply, user.setLocation(1.0, 2.0, 3.0))
+    }
+
+    @Test
+    fun setLocationRefreshesAnExpiringTokenAndSendsIt() = runBlocking<Unit> {
+        val refreshes = AtomicInteger()
+        useJwt(jwt(System.currentTimeMillis() / 1000 + 20, 0)) { refreshes.incrementAndGet(); freshJwt(it) }
+
+        assertTrue(user.setLocation(1.0, 2.0, 3.0).isSuccess())
+
+        assertEquals(1, refreshes.get())
+        assertEquals(freshJwt(1), server.requests.single().headers["x-ss-signature"])
+    }
+
+    @Test
+    fun setLocationCallbackFormsDeliverOnTheMainThread() {
+        SSInternal.suprSendData.distinctId = "U1"
+        val recordedAt = 1_700_000_000_000L
+
+        val deliveries = listOf(
+            awaitCallback { user.setLocation(1.0, 2.0, 3.0, it) },
+            awaitCallback { user.setLocation(1.0, 2.0, 3.0, recordedAt, it) },
+            awaitCallback { user.setLocation(1.0, 2.0, 3.0, LocationPermission.ALWAYS, it) },
+            awaitCallback { user.setLocation(1.0, 2.0, 3.0, recordedAt, LocationPermission.DENIED, it) }
+        )
+
+        deliveries.forEach {
+            assertTrue(it.response.isSuccess())
+            assertTrue(it.onMainThread)
+        }
+        val bodies = server.requests.map { body(it) }
+        assertEquals(listOf(null, null, "always", "denied"), bodies.map { it.optString("permission").ifEmpty { null } })
+        assertEquals("2023-11-14T22:13:20.000Z", bodies[1].getString("recorded_at"))
+        assertEquals("2023-11-14T22:13:20.000Z", bodies[3].getString("recorded_at"))
+    }
+
+    @Test
+    fun recordedAtIsUtcWhateverTheDeviceTimeZoneAndLocale() {
+        val zone = TimeZone.getDefault()
+        val locale = Locale.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"))
+            Locale.setDefault(Locale("ar", "EG")) // Arabic-Indic digits if the locale were used
+            assertEquals("1970-01-01T00:00:00.000Z", isoUtc(0))
+            assertEquals("2023-11-14T22:13:20.123Z", isoUtc(1_700_000_000_123L))
+        } finally {
+            TimeZone.setDefault(zone)
+            Locale.setDefault(locale)
+        }
+    }
+
+    private fun isoFormat() = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+
+    // endregion
 
     private fun body(request: FakeNetworkClient.Request) = JSONObject(request.body!!)
 

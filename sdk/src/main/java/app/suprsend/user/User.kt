@@ -289,6 +289,74 @@ class User internal constructor(emitter: Emitter) {
 
     // endregion
 
+    // region location
+
+    /**
+     * Sends the user's location for the active tenant (the one set in identify or changeTenant), or for the `default`
+     * tenant if none is set. With a user token, the active tenant must match the token's `scope.tenant_id`.
+     * From an Android `Location`: `setLocation(loc.latitude, loc.longitude, loc.accuracy.toDouble(), loc.time, permission)`.
+     *
+     * @param lat Latitude, from -90 to 90.
+     * @param lng Longitude, from -180 to 180.
+     * @param accuracyMeters Accuracy radius in meters, 0 or more. Locations less accurate than 500 m are accepted but
+     * dropped by SuprSend.
+     * @param recordedAt When the location was captured, in milliseconds since the epoch (like `Location.time`). Defaults
+     * to now.
+     * @param permission The app's location permission state, if known.
+     * @return The server's response, or a validation error (nothing sent) if a value is out of range.
+     */
+    @JvmSynthetic
+    suspend fun setLocation(
+        lat: Double,
+        lng: Double,
+        accuracyMeters: Double,
+        recordedAt: Long = System.currentTimeMillis(),
+        permission: LocationPermission? = null
+    ): ApiResponse = sdkCall {
+        locationError(lat, lng, accuracyMeters)?.let { return@sdkCall invalid(it) }
+        SSInternal.sendLocation(SSInternal.buildLocationPayload(lat, lng, accuracyMeters, recordedAt, permission))
+    }
+
+    // Callback forms of setLocation; the callback runs on the main thread. Explicit overloads (not @JvmOverloads, which
+    // only drops trailing defaults) so Java can pass any mix of recordedAt and permission without null.
+    fun setLocation(lat: Double, lng: Double, accuracyMeters: Double, callback: ResponseCallback<ApiResponse>): Cancellable =
+        setLocation(lat, lng, accuracyMeters, System.currentTimeMillis(), null, callback)
+
+    fun setLocation(
+        lat: Double,
+        lng: Double,
+        accuracyMeters: Double,
+        recordedAt: Long,
+        callback: ResponseCallback<ApiResponse>
+    ): Cancellable = setLocation(lat, lng, accuracyMeters, recordedAt, null, callback)
+
+    fun setLocation(
+        lat: Double,
+        lng: Double,
+        accuracyMeters: Double,
+        permission: LocationPermission?,
+        callback: ResponseCallback<ApiResponse>
+    ): Cancellable = setLocation(lat, lng, accuracyMeters, System.currentTimeMillis(), permission, callback)
+
+    fun setLocation(
+        lat: Double,
+        lng: Double,
+        accuracyMeters: Double,
+        recordedAt: Long,
+        permission: LocationPermission?,
+        callback: ResponseCallback<ApiResponse>
+    ): Cancellable = sdkCallWithCallback(callback) { setLocation(lat, lng, accuracyMeters, recordedAt, permission) }
+
+    // endregion
+
+    /** The first invalid value, in the web and Swift SDKs' order and wording; NaN and infinity are invalid. */
+    private fun locationError(lat: Double, lng: Double, accuracyMeters: Double): String? = when {
+        !lat.isFinite() || lat < -90 || lat > 90 -> INVALID_LAT
+        !lng.isFinite() || lng < -180 || lng > 180 -> INVALID_LNG
+        !accuracyMeters.isFinite() || accuracyMeters < 0 -> INVALID_ACCURACY
+        else -> null
+    }
+
     private fun channelOperation(operator: String, channel: String, value: Any): ApiResponse =
         SSInternal.trackOperator(operator = operator, properties = JSONObject().put(channel, value), ignoreFilter = true)
 
@@ -298,5 +366,8 @@ class User internal constructor(emitter: Emitter) {
         // The same messages as the web and Swift SDKs; the value itself isn't repeated.
         const val INVALID_EMAIL = "provided email is invalid"
         const val INVALID_MOBILE = "provided mobile number is invalid, must be as per E.164 standard"
+        const val INVALID_LAT = "lat must be a number between -90 and 90"
+        const val INVALID_LNG = "lng must be a number between -180 and 180"
+        const val INVALID_ACCURACY = "accuracyMeters must be a number greater than or equal to 0"
     }
 }
