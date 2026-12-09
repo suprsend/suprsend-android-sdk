@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- iOS system colours used by the Swift example -->
+    <!-- Base colours -->
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     <color name="background_secondary">#FFF2F2F7</color>
@@ -15,7 +15,7 @@
     <color name="toast_background">#CC000000</color>
     <color name="error_red">#FFFF3B30</color>
 
-    <!-- Preference screen (same values as the Swift PreferenceScreen) -->
+    <!-- Preference screen -->
     <color name="pref_text">#FF3D3D3D</color>
     <color name="pref_subtext">#FF6B7280</color>
     <color name="pref_header_background">#FFFAFAFA</color>

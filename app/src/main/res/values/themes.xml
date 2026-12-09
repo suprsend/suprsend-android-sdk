@@ -11,7 +11,7 @@
 
     <style name="Theme.Example" parent="Base.Theme.Example" />
 
-    <!-- Black filled button (Swift actionButton / Continue / Switch) -->
+    <!-- Black filled button (Continue / Switch) -->
     <style name="Example.Button.Primary" parent="Widget.MaterialComponents.Button.UnelevatedButton">
         <item name="backgroundTint">@color/button_primary_background</item>
         <item name="android:textColor">@color/white</item>
@@ -37,7 +37,7 @@
         <item name="android:minWidth">0dp</item>
     </style>
 
-    <!-- White outlined button (Swift testButton / Logout) -->
+    <!-- White outlined button (test buttons / Logout) -->
     <style name="Example.Button.Outlined" parent="Widget.MaterialComponents.Button.OutlinedButton">
         <item name="backgroundTint">@color/white</item>
         <item name="strokeColor">@color/gray4</item>
@@ -60,7 +60,7 @@
         <item name="android:paddingEnd">8dp</item>
     </style>
 
-    <!-- Small caps section label (Swift .font(12, semibold).kerning(0.5)) -->
+    <!-- Small caps section label -->
     <style name="Example.Text.Caps" parent="">
         <item name="android:textSize">12sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
@@ -81,7 +81,7 @@
         <item name="android:imeOptions">actionDone</item>
     </style>
 
-    <!-- iOS-style toggle -->
+    <!-- Toggle switch -->
     <style name="Example.Switch" parent="Widget.AppCompat.CompoundButton.Switch">
         <item name="android:thumb">@drawable/switch_thumb</item>
         <item name="track">@drawable/switch_track</item>

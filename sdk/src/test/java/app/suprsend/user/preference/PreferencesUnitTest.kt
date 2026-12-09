@@ -18,7 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Ports the Swift SDK's PreferencesTests: validation, reset, decoding and payload encoding. */
+/** Preferences: validation, reset, decoding and payload encoding. */
 class PreferencesUnitTest : PreferenceTestBase() {
 
     @Test

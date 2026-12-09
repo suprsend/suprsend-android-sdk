@@ -16,7 +16,7 @@ internal fun JSONObject.filterSSReservedKeys(): JSONObject {
     return filteredJson
 }
 
-/** The keys in this array (`$unset`) without reserved ones, like the web SDK; blank and non-text entries are dropped too. */
+/** The keys in this array (`$unset`) without reserved ones; blank and non-text entries are dropped too. */
 internal fun JSONArray.filterSSReservedKeys(): JSONArray {
     val filtered = JSONArray()
     for (i in 0 until length()) {
@@ -38,12 +38,12 @@ internal fun JSONArray.filterSSReservedKeys(): JSONArray {
 internal fun toJsonValue(value: Any): Any =
     if (value is Collection<*> || value is Map<*, *> || value.javaClass.isArray) JSONObject.wrap(value) ?: value else value
 
-/** Reserved for SuprSend, like the web and Swift SDKs: keys starting with `$` or `ss_` (any case). */
+/** Reserved for SuprSend: keys starting with `$` or `ss_` (any case). */
 internal fun String.isInValidKey(): Boolean {
     return startsWith("$") || startsWith("ss_", ignoreCase = true)
 }
 
-// The same checks as the web and Swift SDKs (user.ts, Utils.swift): searched in the value, like JavaScript's test().
+// Searched in the value (containsMatchIn), not matched against all of it.
 private val EMAIL_REGEX = Regex("\\S+@\\S+\\.\\S+")
 private val MOBILE_REGEX = Regex("^\\+[1-9]\\d{1,14}$") // E.164
 

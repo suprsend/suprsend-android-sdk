@@ -34,7 +34,7 @@ class SuprSend private constructor() {
     val user = User(emitter)
 
     /**
-     * Optional arguments for [identify], like the web and Swift SDKs' `userToken` and `AuthenticateOptions`.
+     * Optional arguments for [identify].
      * [refreshUserToken] gets a new token when [userToken] is about to expire; Java apps pass a
      * [RefreshUserTokenCallback] with the second constructor instead.
      */
@@ -49,7 +49,7 @@ class SuprSend private constructor() {
     }
 
     /**
-     * Identifies the user, like identify in the web and Swift SDKs. Safe to call from the main thread; the request runs
+     * Identifies the user. Safe to call from the main thread; the request runs
      * on a background thread. The user is set before `$identify` is sent, so calls made meanwhile go out for this user;
      * if `$identify` fails, the session is reset and the app calls identify again.
      *
@@ -94,7 +94,7 @@ class SuprSend private constructor() {
     fun getFcmToken(): String? = SSInternal.deviceFcmToken()
 
     /**
-     * Optional arguments for [track], like the web SDK's track options. [tenantId] attributes this one event to a
+     * Optional arguments for [track]. [tenantId] attributes this one event to a
      * tenant; the active tenant (from identify or changeTenant) doesn't change.
      */
     data class TrackOptions @JvmOverloads constructor(
@@ -103,7 +103,7 @@ class SuprSend private constructor() {
 
     /**
      * Tracks an event. Safe to call from the main thread; the request runs on a background thread. A blank [eventName]
-     * returns a validation error and sends nothing, like the web SDK.
+     * returns a validation error and sends nothing.
      */
     @JvmSynthetic
     suspend fun track(eventName: String, properties: JSONObject? = null, options: TrackOptions? = null): ApiResponse = sdkCall {
@@ -141,7 +141,7 @@ class SuprSend private constructor() {
 
     /**
      * Switches the tenant used by later events and preference calls, and handles this device's push token as
-     * [pushTokenAction] asks, like the web and Swift SDKs: NONE leaves it on the current tenant, COPY also attaches it to
+     * [pushTokenAction] asks: NONE leaves it on the current tenant, COPY also attaches it to
      * the new tenant, MOVE detaches it from the current tenant and attaches it to the new one. If attaching fails, the
      * previous tenant is restored (MOVE re-attaches the token to it) and the error is returned. Null or blank clears the
      * tenant.
@@ -172,8 +172,8 @@ class SuprSend private constructor() {
         val shared: SuprSend by lazy { SuprSend() }
 
         /**
-         * Restores configuration from the last launch (public key, host). The user is not restored: as in the web and
-         * Swift SDKs, only [identify] sets the user, so apps call it on every launch.
+         * Restores configuration from the last launch (public key, host). The user is not restored: only [identify]
+         * sets the user, so apps call it on every launch.
          */
         internal fun initCache() {
             SSInternal.suprSendData.publicApiKey = SDKPref.publicKey

@@ -8,7 +8,7 @@ import app.suprsend.model.ApiResponse
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 
-/** Swift example's LoginScreen: distinct id, optional tenant, user-token switch, Continue. */
+/** Login screen: distinct id, optional tenant, user-token switch, Continue. */
 class LoginActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityLoginBinding

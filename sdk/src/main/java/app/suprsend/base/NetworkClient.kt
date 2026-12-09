@@ -104,8 +104,8 @@ internal open class NetworkClient {
         val transportFailure = if (responseReceived) null else failure
         val responseError = when {
             transportFailure != null -> ResponseError(ErrorType.NETWORK_ERROR, transportFailure.message ?: transportFailure.javaClass.simpleName)
-            // An error reply's own type and message, e.g. TOKEN_INVALID "Token is invalid", like the web SDK. Empty when
-            // the reply gives none, so a failed response always has an error.
+            // An error reply's own type and message, e.g. TOKEN_INVALID "Token is invalid". Empty when the reply gives
+            // none, so a failed response always has an error.
             statusCode >= 400 -> ServerError.fromBody(responseStr) ?: ResponseError()
             else -> null
         }

@@ -19,7 +19,7 @@ import kotlinx.coroutines.async
 /**
  * The only place the example app identifies and resets the SuprSend user.
  *
- * Like the web and Swift SDKs, the SDK doesn't restore the user on launch, so every process identifies the stored user:
+ * The SDK doesn't restore the user on launch, so every process identifies the stored user:
  * [start] (from Application.onCreate) begins it without blocking any screen, and screens call [ready] before their first
  * SDK call. Application.onCreate runs for every process, including one Android recreates to restore a screen after
  * killing the app in the background, so restored screens are identified too.
@@ -94,7 +94,7 @@ object SuprSendSession {
     }.also { logoutInProgress = it }
 
     /**
-     * Switches the tenant with MOVE, like the Swift example: this device's push token leaves the current tenant and
+     * Switches the tenant with MOVE: this device's push token leaves the current tenant and
      * joins the new one; later events and preference calls use the new tenant. Null is the default tenant. Saved only
      * if the switch succeeds.
      */

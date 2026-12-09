@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * Swift example's HomeScreen without the inbox: tenant switcher, Preferences, Track event, every user and channel
+ * Home screen: tenant switcher, Preferences, Track event, every user and channel
  * method as a test button, and Logout.
  */
 class HomeActivity : AppCompatActivity() {

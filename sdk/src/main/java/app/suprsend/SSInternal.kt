@@ -43,8 +43,8 @@ internal object SSInternal {
     private var sessionGeneration = 0L
 
     /**
-     * Held for a whole token refresh, so overlapping requests make one refresh, like the shared in-flight refresh in the
-     * web and Swift SDKs: the others wait here, then find the new token. Taken before [sessionLock], never inside it.
+     * Held for a whole token refresh, so overlapping requests make one refresh: the others wait here, then find the new
+     * token. Taken before [sessionLock], never inside it.
      */
     private val refreshLock = Any()
 
@@ -57,7 +57,7 @@ internal object SSInternal {
     private const val SIGNATURE_HEADER = "x-ss-signature"
 
     /**
-     * Identifies the user, step for step like identify in the web and Swift SDKs:
+     * Identifies the user:
      * - Another user is signed in: an error, and nothing changes.
      * - The signed-in user again: with a different token, only the token changes (no token clears it), and the refresh
      *   callback too when one is passed. With the same token, nothing changes. Nothing is sent either way.
@@ -94,9 +94,8 @@ internal object SSInternal {
             ++sessionGeneration
         }
 
-        // Already known to the server: the last identified user (kept after logout, like the web SDK's ss_distinct_id)
-        // or the saved signed-in user (installs from before that key existed). No $identify call, but the push token
-        // is synced, as in the web and Swift SDKs.
+        // Already known to the server: the last identified user (kept after logout) or the saved signed-in user
+        // (installs from before that key existed). No $identify call, but the push token is synced.
         if (distinctId == SDKPref.lastIdentifiedDistinctId || distinctId == SDKPref.distinctId) {
             if (SDKPref.distinctId != distinctId) SDKPref.distinctId = distinctId
             if (SDKPref.lastIdentifiedDistinctId != distinctId) SDKPref.lastIdentifiedDistinctId = distinctId
@@ -116,8 +115,8 @@ internal object SSInternal {
             SDKPref.lastIdentifiedDistinctId = distinctId
             syncPushToken()
         } else {
-            // Like the web and Swift SDKs: reset, so the app can call identify again. Not when a logout or another
-            // identify has replaced this session meanwhile.
+            // Reset, so the app can call identify again. Not when a logout or another identify has replaced this
+            // session meanwhile.
             synchronized(sessionLock) {
                 if (sessionGeneration == generation) reset(unSubscribeNotification = false)
             }
@@ -134,7 +133,7 @@ internal object SSInternal {
         ignoreFilter: Boolean = false,
         // Passed only by identify; everything else uses the identified user.
         distinctId: String = suprSendData.distinctId ?: "",
-        // This event only, like the web SDK's track options; the session tenant doesn't change.
+        // This event only; the session tenant doesn't change.
         tenantId: String? = null
     ): ApiResponse {
         try {
@@ -149,7 +148,7 @@ internal object SSInternal {
             }
 
             // Notification events need no signed-in user (a push can wake the app before identify) and leave out
-            // tenant_id: the server resolves both from the notification id, as with the web and Swift SDKs.
+            // tenant_id: the server resolves both from the notification id.
             val eventPayload = this.buildTrackEventPayload(
                 distinctId, eventName, properties, ignoreFilter, includeTenant = !isNotificationEvent, tenantId = tenantId
             )
@@ -188,8 +187,8 @@ internal object SSInternal {
         ignoreFilter: Boolean = false
     ): ApiResponse {
         try {
-            // Like the web SDK: reserved keys are dropped from the app's data, and if nothing is left the call is
-            // rejected instead of sending an empty operator. The SDK's own calls (channels, push token) pass ignoreFilter.
+            // Reserved keys are dropped from the app's data, and if nothing is left the call is rejected instead of
+            // sending an empty operator. The SDK's own calls (channels, push token) pass ignoreFilter.
             val data = if (ignoreFilter) properties else properties?.filterSSReservedKeys()
             val dataJA = if (ignoreFilter) propertiesJA else propertiesJA?.filterSSReservedKeys()
             if (!ignoreFilter && (data?.length() ?: dataJA?.length() ?: 0) == 0) {
@@ -219,9 +218,9 @@ internal object SSInternal {
     }
 
     /**
-     * Runs before each request, like `refreshExpiringUserToken` in the web and Swift SDKs. When the user token expires
-     * within 30 s (or already has), asks the app's [RefreshUserToken] for a new one, passing the old token and its
-     * payload. As in Swift, the new token is applied only if the user and token haven't changed meanwhile (for example
+     * Runs before each request. When the user token expires within 30 s (or already has), asks the app's
+     * [RefreshUserToken] for a new one, passing the old token and its payload. The new token is applied only if the
+     * user and token haven't changed meanwhile (for example
      * a logout), through [identify]'s "same user, new token" step, which sends nothing. If the app has no new token, the
      * request still goes out with the current one and the server decides. Nothing happens without a callback, without a
      * token, or for a token that can't be decoded or has no expiry. Overlapping calls make one refresh: they wait on
@@ -295,7 +294,7 @@ internal object SSInternal {
         eventPayload.put(SSConstants.DISTINCT_ID, distinctId)
         eventPayload.put(SSConstants.INSERT_ID, UUID.randomUUID().toString())
         eventPayload.put(SSConstants.TIME, System.currentTimeMillis())
-        // Like the web SDK: the event's own tenant, else the session tenant.
+        // The event's own tenant, else the session tenant.
         if (includeTenant) eventPayload.put(SSConstants.TENANT_ID, tenantId?.ifBlank { null } ?: suprSendData.tenantId ?: JSONObject.NULL)
 
         val filteredProperties = if (ignoreFilter) properties else properties.filterSSReservedKeys()
@@ -329,7 +328,7 @@ internal object SSInternal {
         return eventPayload
     }
 
-    /** Headers for every request, like the web SDK's ApiClient.getHeaders(): the two user-agent headers and the user token. */
+    /** Headers for every request: the two user-agent headers and the user token. */
     fun requestHeaders(): Map<String, String>? {
         val headers = hashMapOf<String, String>()
         suprSendData.userAgent
@@ -339,7 +338,7 @@ internal object SSInternal {
             ?.takeIf { it.isNotBlank() }
             ?.let { headers["X-Suprsend-Client-User-Agent"] = it }
 
-        // Whenever there's a user token, with or without a refresh callback, as in the web and Swift SDKs.
+        // Whenever there's a user token, with or without a refresh callback.
         getToken()?.takeIf { it.isNotBlank() }?.let { headers[SIGNATURE_HEADER] = it }
 
         return headers.ifEmpty { null }
@@ -348,7 +347,7 @@ internal object SSInternal {
     fun reset(unSubscribeNotification: Boolean) {
         if (unSubscribeNotification) {
             removeNotificationToken()
-            // Like the web SDK: once unsubscribed, the next identify sends the token again.
+            // Once unsubscribed, the next identify sends the token again.
             SDKPref.fcmTokenSyncedKey = null
         }
         // Logging in again is a fresh attempt, even if a token send failed earlier in this launch.
@@ -356,8 +355,8 @@ internal object SSInternal {
         // Before clearing distinctId: cancels queued preference updates so none reach the next user.
         SuprSend.shared.user.preferences.reset()
         Preferences.clearLegacyStore(context)
-        // Under the lock, so a refresh in progress sees the change and doesn't apply its token. Like the web and Swift
-        // SDKs, the refresh callback stays until the next new session replaces it; it isn't called without a user.
+        // Under the lock, so a refresh in progress sees the change and doesn't apply its token. The refresh callback
+        // stays until the next new session replaces it; it isn't called without a user.
         synchronized(sessionLock) {
             suprSendData.distinctId = null
             suprSendData.userToken = null
@@ -385,8 +384,8 @@ internal object SSInternal {
         "$token::$distinctId::${tenantId ?: ""}"
 
     /**
-     * Switches the tenant and handles this device's push token as [action] asks, like changeTenant in the web and Swift
-     * SDKs. MOVE removes the token under the current tenant first and stops if that fails. A failed attach restores the
+     * Switches the tenant and handles this device's push token as [action] asks. MOVE removes the token under the
+     * current tenant first and stops if that fails. A failed attach restores the
      * previous tenant (MOVE re-attaches the token to it, best effort) and returns the error.
      */
     @WorkerThread
@@ -402,7 +401,7 @@ internal object SSInternal {
         if (attach && token != null && action == PushTokenAction.MOVE) {
             val removed = trackOperator(operator = SSConstants.REMOVE, properties = getFcmPushProperties(token), ignoreFilter = true)
             if (!removed.isSuccess()) return removed
-            // Like the web SDK clearing its hash: the token is no longer attached anywhere it was sent.
+            // The token is no longer attached anywhere it was sent.
             SDKPref.fcmTokenSyncedKey = null
         }
         suprSendData.tenantId = newTenant
@@ -443,7 +442,7 @@ internal object SSInternal {
 
     /**
      * Sends the FCM token ($append) for the signed-in user, unless this token was already sent for this user and tenant.
-     * As in the web SDK, the "already sent" key is saved only after a successful send, so a failure is retried the next
+     * The "already sent" key is saved only after a successful send, so a failure is retried the next
      * time this runs (on identify or a token fetch), at most once per launch, with no timers. Returns null when there's
      * no token or nobody is signed in; the token stays saved and identify sends it.
      */

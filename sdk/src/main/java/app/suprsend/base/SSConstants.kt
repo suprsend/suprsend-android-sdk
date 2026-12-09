@@ -46,18 +46,18 @@ internal object SSConstants {
     const val PREFERRED_LANGUAGE = "\$preferred_language"
     const val TIME_ZONE = "\$timezone"
 
-    // Like the web and Swift SDKs: the user token is refreshed when it expires within this window.
+    // The user token is refreshed when it expires within this window.
     const val USER_TOKEN_REFRESH_BEFORE_MS = 30_000L
 
     // Saved-state keys
     const val CONFIG_HOST = "host"
     const val CONFIG_PUBLIC_KEY = "public_key"
     const val CONFIG_DISTINCT_ID = "distinct_id"
-    // The last user identified on the server. Kept after logout, like the web SDK's ss_distinct_id, so the same user
-    // logging in again needs no $identify call.
+    // The last user identified on the server. Kept after logout, so the same user logging in again needs no $identify
+    // call.
     const val CONFIG_IDENTIFIED_DISTINCT_ID = "identified_distinct_id"
     const val CONFIG_FCM_PUSH_TOKEN = "fcm_push_token"
-    // "<token>::<distinctId>::<tenantId>" of the last push token sent successfully (the web SDK keeps a hash of the same).
+    // "<token>::<distinctId>::<tenantId>" of the last push token sent successfully.
     const val CONFIG_FCM_TOKEN_SYNCED_KEY = "fcm_push_token_synced_key"
     const val CONFIG_NOTIFICATION_GROUP_SHOWN = "notification_group_shown_%s"
 

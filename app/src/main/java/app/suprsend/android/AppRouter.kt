@@ -10,7 +10,7 @@ enum class Screen(val key: String) {
     PREFERENCES("preferences")
 }
 
-/** Deep links: suprsendandroidexample://home and suprsendandroidexample://preferences (Swift example's AppRouter). */
+/** Deep links: suprsendandroidexample://home and suprsendandroidexample://preferences. */
 object AppRouter {
 
     fun screenFor(uri: Uri?): Screen? {

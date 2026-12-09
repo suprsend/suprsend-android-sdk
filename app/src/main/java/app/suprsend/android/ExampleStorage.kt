@@ -7,7 +7,7 @@ import android.content.SharedPreferences
 data class StoredUser(val distinctId: String, val tenantId: String?, val enableUserToken: Boolean)
 
 /**
- * The signed-in user and their preference options, kept across launches (Swift example's @AppStorage / StorageKeys).
+ * The signed-in user and their preference options, kept across launches.
  * [clear] (on logout) removes both.
  */
 object ExampleStorage {
