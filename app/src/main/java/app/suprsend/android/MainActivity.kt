@@ -6,7 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 import app.suprsend.android.databinding.ActivityMainBinding
 
 /**
- * Launcher and deep-link router (Swift example's RootView): no stored user → Login; otherwise Home (and Preferences
+ * Launcher and deep-link router: no stored user → Login; otherwise Home (and Preferences
  * for suprsendandroidexample://preferences). It doesn't identify: [SuprSendSession] already started that in
  * Application.onCreate, and screens wait for it before their SDK calls.
  */

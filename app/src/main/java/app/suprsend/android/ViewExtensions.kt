@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
 
 private const val TOAST_TAG = "example_toast"
 
-/** Black capsule at the bottom for 2s (Swift example's ToastOverlay). */
+/** Black capsule at the bottom for 2s. */
 fun Activity.showToast(message: String) {
     val root = findViewById<ViewGroup>(android.R.id.content)
     root.findViewWithTag<View>(TOAST_TAG)?.let { root.removeView(it) }

@@ -295,7 +295,7 @@ class User internal constructor(emitter: Emitter) {
     private fun invalid(message: String) = ApiResponse.error(ErrorType.VALIDATION_ERROR, message)
 
     private companion object {
-        // The same messages as the web and Swift SDKs; the value itself isn't repeated.
+        // Validation messages; the value itself isn't repeated.
         const val INVALID_EMAIL = "provided email is invalid"
         const val INVALID_MOBILE = "provided mobile number is invalid, must be as per E.164 standard"
     }

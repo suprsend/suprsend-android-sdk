@@ -11,7 +11,7 @@ import app.suprsend.log.LogLevel
 import app.suprsend.notification.NotificationActionVo
 
 /**
- * Swift example's AppDelegate: configure the SDK once per process, then start identifying the stored user
+ * Application class: configures the SDK once per process, then starts identifying the stored user
  * ([SuprSendSession.start], which doesn't block). This runs for every process, so screens Android restores after
  * killing the app in the background are identified too.
  */

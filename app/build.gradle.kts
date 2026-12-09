@@ -64,7 +64,7 @@ android {
 }
 
 dependencies {
-    // Like the Swift example's local package: always build against this repo's SDK.
+    // Always build against this repo's SDK.
     implementation(project(":sdk"))
 
     implementation("org.jetbrains.kotlin:kotlin-stdlib:${Deps.JetBrains.Kotlin.VERSION}")

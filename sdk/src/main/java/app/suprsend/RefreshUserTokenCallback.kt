@@ -7,9 +7,8 @@ import kotlin.coroutines.resume
 
 /**
  * Java form of [RefreshUserToken]: get a new token for the user, on any thread, then call [Completion.complete] with it,
- * or with null if there isn't one. Always call it: until then, requests that need the token wait, as in the web and
- * Swift SDKs. Only the first call counts. Pass it with the `IdentifyOptions(userToken, tenantId, refreshUserTokenCallback)`
- * constructor.
+ * or with null if there isn't one. Always call it: until then, requests that need the token wait. Only the first call
+ * counts. Pass it with the `IdentifyOptions(userToken, tenantId, refreshUserTokenCallback)` constructor.
  */
 interface RefreshUserTokenCallback {
 

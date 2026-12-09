@@ -129,7 +129,7 @@ class SuprSendUserTest {
     }
 
     @Test
-    fun emailAndPhoneAreCheckedLikeWebAndSwift() = runBlocking<Unit> {
+    fun emailAndPhoneAreValidated() = runBlocking<Unit> {
         suprSend.identify("U1")
 
         assertTrue(user.addEmail("a@b.c").isSuccess())
@@ -397,7 +397,7 @@ class SuprSendUserTest {
 
         assertTrue(suprSend.identify("U1").isSuccess())
 
-        assertEquals("like web and Swift: no \$identify and no push token", 0, server.requests.size)
+        assertEquals("no \$identify and no push token", 0, server.requests.size)
     }
 
     @Test
@@ -596,7 +596,7 @@ class SuprSendUserTest {
 
         assertEquals(freshJwt(2), SSInternal.suprSendData.userToken)
         assertTrue("no callback passed: the current one stays", SSInternal.suprSendData.refreshUserToken === refresh)
-        assertEquals("like web and Swift: nothing is sent", 0, server.requests.size)
+        assertEquals("nothing is sent", 0, server.requests.size)
     }
 
     @Test
@@ -616,7 +616,7 @@ class SuprSendUserTest {
 
         assertTrue(suprSend.identify("U1").isSuccess())
 
-        assertNull("like web and Swift", SSInternal.suprSendData.userToken)
+        assertNull("token cleared", SSInternal.suprSendData.userToken)
     }
 
     @Test
@@ -677,7 +677,7 @@ class SuprSendUserTest {
 
         assertTrue(second?.isSuccess() == true)
         assertTrue(tracked.isSuccess())
-        assertEquals("like web and Swift: one \$identify", 1, identifies().size)
+        assertEquals("one \$identify", 1, identifies().size)
         assertEquals("U1", body(server.requests.last()).getString(SSConstants.DISTINCT_ID))
     }
 
@@ -760,7 +760,7 @@ class SuprSendUserTest {
         assertTrue(server.requests.isEmpty())
     }
 
-    // Like the web SDK: reserved keys ($…, ss_…) are dropped, and a call left with nothing to send is rejected.
+    // Reserved keys ($…, ss_…) are dropped, and a call left with nothing to send is rejected.
     @Test
     fun unsetDropsReservedKeysAndRejectsAnEmptyList() = runBlocking<Unit> {
         suprSend.identify("U1")

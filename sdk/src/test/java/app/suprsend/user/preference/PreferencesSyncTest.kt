@@ -29,10 +29,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
-/** Ports the Swift SDK's PreferencesSyncTests, plus the Android-specific fixes (threads, snapshots, logout). */
+/** Syncing preference updates with the server, including threads, snapshots and logout. */
 class PreferencesSyncTest : PreferenceTestBase() {
 
-    // region Swift PreferencesSyncTests
+    // region Sync
 
     @Test
     fun failedStatusWithoutErrorObjectIsAnErrorAndKeepsData() = runBlocking<Unit> {
@@ -184,7 +184,7 @@ class PreferencesSyncTest : PreferenceTestBase() {
         assertEquals(ErrorType.VALIDATION_ERROR, errors[0].error?.type)
         assertEquals("bad tenant", errors[0].error?.message)
         assertTrue(updates.isEmpty())
-        // Swift parity: the optimistic change stays until the next getPreferences.
+        // The optimistic change stays until the next getPreferences.
         assertEquals(OPT_OUT, category("marketing")?.preference)
     }
 
@@ -433,7 +433,7 @@ class PreferencesSyncTest : PreferenceTestBase() {
 
     // endregion
 
-    // region Tenant: updates go to the tenant the preferences were loaded for (web's resolveTenantId)
+    // region Tenant: updates go to the tenant the preferences were loaded for
 
     @Test
     fun categoryUpdateAfterATenantChangeUsesTheLoadedDefaultTenant() {

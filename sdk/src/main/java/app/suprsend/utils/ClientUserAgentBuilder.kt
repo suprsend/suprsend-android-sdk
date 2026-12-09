@@ -5,7 +5,7 @@ import app.suprsend.ClientInfo
 import org.json.JSONObject
 
 /**
- * Android equivalent of the web SDK's `buildClientUserAgent` / `buildUserAgent` pair.
+ * Builds the two user-agent headers sent with every request.
  * - [toJson] is the JSON payload shipped on the `X-Suprsend-Client-User-Agent` header.
  * - [toUserAgentString] is the compact string shipped on the `X-Suprsend-User-Agent` header.
  */

@@ -14,7 +14,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** Fetches JWT user tokens from your token backend and identifies the user (Swift example's SuprSendTokenService). */
+/** Fetches JWT user tokens from your token backend and identifies the user. */
 object SuprSendTokenService {
 
     @WorkerThread
@@ -36,7 +36,7 @@ object SuprSendTokenService {
 
     /**
      * With [enableUserToken], fetches a token and identifies with it and a callback the SDK uses to refresh it. If the
-     * token can't be fetched it falls back to the distinct id alone, like the Swift example. Identifying without a
+     * token can't be fetched it falls back to the distinct id alone. Identifying without a
      * callback clears any earlier one. Safe to call from the main thread.
      */
     suspend fun identify(context: Context, distinctId: String, tenantId: String?, enableUserToken: Boolean): ApiResponse {

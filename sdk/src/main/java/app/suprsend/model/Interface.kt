@@ -1,8 +1,8 @@
 package app.suprsend.model
 
 /**
- * The result of identify, track, reset, changeTenant and the user methods. Like the preference responses and the web
- * and Swift SDKs, a failure carries [error], with its type and message.
+ * The result of identify, track, reset, changeTenant and the user methods. Like the preference responses, a failure
+ * carries [error], with its type and message.
  */
 data class ApiResponse(
     val status: ResponseStatus,

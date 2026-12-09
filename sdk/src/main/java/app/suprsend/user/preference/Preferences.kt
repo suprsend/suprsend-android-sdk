@@ -378,7 +378,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
             if (isCurrent(pending.user)) emitter.emit(Emitter.Event.PREFERENCES_ERROR, response)
             return
         }
-        // Refetch, then emit the local store (same as the web SDK).
+        // Refetch, then emit the local store.
         fetchPreferences(pending.user, preferenceArgs ?: Args(tenantId = configTenantId(), showOptOutChannels = true))
         if (!isActive || !isCurrent(pending.user)) return
         emitter.emit(Emitter.Event.PREFERENCES_UPDATED, PreferenceAPIResponse.success(200, current))
@@ -438,7 +438,7 @@ class Preferences internal constructor(private val emitter: Emitter) {
     private fun configTenantId(): String? = SSInternal.suprSendData.tenantId
 
     /**
-     * Like the web SDK's resolveTenantId: the tenant passed in, else the tenant the preferences were loaded for (null is
+     * The tenant for an update: the tenant passed in, else the tenant the preferences were loaded for (null is
      * the default tenant), else the session tenant. Updates go to the tenant whose data they were built from, even after
      * changeTenant; call getPreferences again to edit the new tenant's preferences.
      */

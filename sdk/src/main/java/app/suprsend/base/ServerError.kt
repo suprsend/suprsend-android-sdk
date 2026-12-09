@@ -8,7 +8,7 @@ import java.util.Locale
 
 /**
  * Reads the server's error reply, `{"error": {"type": "token_invalid", "message": "…"}}`, for the event and preferences
- * APIs alike, as the web SDK does. A missing `type` or `message` stays null.
+ * APIs alike. A missing `type` or `message` stays null.
  */
 internal object ServerError {
 
