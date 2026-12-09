@@ -10,6 +10,8 @@ v3 changes how the SDK is called. The main changes:
 
 For a summary of all changes, see the [changelog](../CHANGELOG.md#300).
 
+> 📘 The 2.x SDK documentation is in [suprsend-android-sdk-old](https://github.com/suprsend/suprsend-android-sdk-old/blob/main/jwt/jwtLibrary/README.md).
+
 ### Getting the SDK instance
 
 `SuprSend.getInstance()` is replaced by the `SuprSend.shared` property. Class-level setup methods (`initialize`, `setLogLevel`, `setLogger`, `setNotificationCallback`) stay on the class.

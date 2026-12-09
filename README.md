@@ -7,6 +7,7 @@ This is the Android SDK used to integrate SuprSend features like mobile push not
 > In 3.0, every server call is a `suspend` function or takes a callback, apps call `identify` on every launch, and the preferences API is rewritten.
 >
 > - For migrating to 3.0, follow this [guide](docs/migration-guide.md)
+> - Refer the 2.x SDK [documentation](https://github.com/suprsend/suprsend-android-sdk-old/blob/main/jwt/jwtLibrary/README.md)
 > - For the legacy 1.x SDK, see [suprsend-android-sdk-old](https://github.com/suprsend/suprsend-android-sdk-old)
 
 [GitHub Link](https://github.com/suprsend/suprsend-android-sdk)
