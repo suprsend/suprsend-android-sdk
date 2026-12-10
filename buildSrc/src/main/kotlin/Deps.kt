@@ -38,8 +38,8 @@ object Deps {
         fun pomDescription(projectDir: File): String =
             "Suprsend Android SDK release from commit id : ${Git.headCommitHash(projectDir)}"
         const val POM_URL = "https://github.com/suprsend/suprsend-android-sdk"
-        const val POM_LICENCE_NAME = "The Apache Software License, Version 2.0"
-        const val POM_LICENCE_URL = "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        const val POM_LICENCE_NAME = "MIT License"
+        const val POM_LICENCE_URL = "https://opensource.org/licenses/MIT"
         const val POM_DEVELOPER_NAME = "SuprSend Team"
         const val POM_DEVELOPER_EMAIL = "developers@suprsend.com"
         const val POM_SCM_CONNECTION = "scm:git@github.com:suprsend/suprsend-android-sdk.git"
