@@ -950,7 +950,7 @@ class SuprSendUserTest {
         assertTrue(response.isSuccess())
         val request = server.requests.single()
         assertEquals("POST", request.method)
-        assertEquals("https://host.test/v1/user/team%2Fada/tenant/tenant%20a/location", request.url)
+        assertEquals("https://host.test/v1/user/team%2Fada/location?tenant_id=tenant%20a", request.url)
         val body = body(request)
         assertEquals(
             setOf("lat", "lng", "accuracy_m", "recorded_at", "permission", "device_id", SSConstants.INSERT_ID, SSConstants.TIME),
@@ -975,7 +975,8 @@ class SuprSendUserTest {
 
         val after = System.currentTimeMillis()
         val request = server.requests.single()
-        assertEquals("https://host.test/v1/user/ada/tenant/default/location", request.url)
+        // No tenant: tenant_id is left out.
+        assertEquals("https://host.test/v1/user/ada/location", request.url)
         val body = body(request)
         assertFalse("permission is left out when not given", body.has("permission"))
         val recordedAt = isoFormat().parse(body.getString("recorded_at"))!!.time
@@ -983,13 +984,13 @@ class SuprSendUserTest {
     }
 
     @Test
-    fun setLocationWithABlankTenantUsesTheDefaultTenant() = runBlocking<Unit> {
+    fun setLocationWithABlankTenantSendsNoTenant() = runBlocking<Unit> {
         SSInternal.suprSendData.distinctId = "U1"
         SSInternal.suprSendData.tenantId = ""
 
         user.setLocation(1.0, 2.0, 3.0)
 
-        assertEquals("https://host.test/v1/user/U1/tenant/default/location", server.requests.single().url)
+        assertEquals("https://host.test/v1/user/U1/location", server.requests.single().url)
     }
 
     @Test
@@ -1000,7 +1001,7 @@ class SuprSendUserTest {
 
         user.setLocation(1.0, 2.0, 3.0)
 
-        assertEquals("https://host.test/v1/user/U1/tenant/T2/location", server.requests.single { it.url.endsWith("/location") }.url)
+        assertEquals("https://host.test/v1/user/U1/location?tenant_id=T2", server.requests.single { it.url.contains("/location") }.url)
     }
 
     @Test

@@ -222,16 +222,18 @@ internal object SSInternal {
     }
 
     /**
-     * Sends [payload] (from [buildLocationPayload]) to `v1/user/{id}/tenant/{tenant}/location`, like setLocation in the
-     * web and Swift SDKs: for the active tenant, else the `default` tenant. Not queued when offline.
+     * Sends [payload] (from [buildLocationPayload]) to `v1/user/{id}/location`, like setLocation in the web and Swift
+     * SDKs. The active tenant goes in the `tenant_id` query parameter; with no tenant the parameter is left out. Not
+     * queued when offline.
      */
     @WorkerThread
     fun sendLocation(payload: JSONObject): ApiResponse {
         val distinctId = suprSendData.distinctId
         if (distinctId.isNullOrBlank()) return notIdentifiedResponse()
-        val tenantId = suprSendData.tenantId?.ifBlank { null } ?: SSConstants.DEFAULT_TENANT
+        val tenantId = suprSendData.tenantId?.ifBlank { null }
         refreshExpiringUserToken(distinctId)
-        val path = "v1/user/${UrlUtils.encodeComponent(distinctId)}/tenant/${UrlUtils.encodeComponent(tenantId)}/location"
+        val query = tenantId?.let { "?${SSConstants.TENANT_ID}=${UrlUtils.encodeComponent(it)}" } ?: ""
+        val path = "v1/user/${UrlUtils.encodeComponent(distinctId)}/location$query"
         return networkClient.httpCall(
             url = "${suprSendData.host.trimEnd('/')}/$path",
             authorization = suprSendData.publicApiKey ?: "",
