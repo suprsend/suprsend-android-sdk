@@ -1,6 +1,11 @@
 package app.suprsend.base
 
+import java.net.URLEncoder
+
 internal object UrlUtils {
+
+    /** Percent-encodes a path segment or query component (space → `%20`, `/` → `%2F`), like JS `encodeURIComponent`. */
+    fun encodeComponent(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     fun createNotificationBannerImage(imagePath: String, widthPixels: Int, quality: Int): String {
         return if (imagePath.contains("http")) {
