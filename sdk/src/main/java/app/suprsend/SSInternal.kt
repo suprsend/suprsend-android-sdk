@@ -94,11 +94,10 @@ internal object SSInternal {
             ++sessionGeneration
         }
 
-        // Already known to the server: the last identified user (kept after logout) or the saved signed-in user
-        // (installs from before that key existed). No $identify call, but the push token is synced.
-        if (distinctId == SDKPref.lastIdentifiedDistinctId || distinctId == SDKPref.distinctId) {
-            if (SDKPref.distinctId != distinctId) SDKPref.distinctId = distinctId
-            if (SDKPref.lastIdentifiedDistinctId != distinctId) SDKPref.lastIdentifiedDistinctId = distinctId
+        // Still signed in on this install (the app calls identify on every launch): no $identify call, but the push
+        // token is synced. Logout clears the saved user, so signing in again, even as the same user, goes to the
+        // server, which also checks the user token.
+        if (distinctId == SDKPref.distinctId) {
             syncPushToken()
             return ApiResponse(status = ResponseStatus.SUCCESS)
         }
@@ -112,7 +111,6 @@ internal object SSInternal {
         )
         if (apiResponse.status == ResponseStatus.SUCCESS) {
             SDKPref.distinctId = distinctId
-            SDKPref.lastIdentifiedDistinctId = distinctId
             syncPushToken()
         } else {
             // Reset, so the app can call identify again. Not when a logout or another identify has replaced this
@@ -364,6 +362,8 @@ internal object SSInternal {
             sessionGeneration++
         }
         SDKPref.distinctId = null
+        // 3.0.0 kept the last identified user here after logout and skipped $identify for that user.
+        LocalStorage.remove(SSConstants.CONFIG_IDENTIFIED_DISTINCT_ID)
     }
 
     fun getToken(): String? {

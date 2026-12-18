@@ -7,10 +7,11 @@ import kotlin.reflect.KProperty
 
 /** SDK values saved across launches, in the app-private SharedPreferences file `suprsend_pref` (see [LocalStorage]). */
 internal object SDKPref {
-    /** The signed-in user, cleared on logout. Not restored on launch (only identify sets the user). */
+    /**
+     * The signed-in user, cleared on logout. Not restored on launch (only identify sets the user); identify skips the
+     * `$identify` call for this user.
+     */
     var distinctId: String? by pref(SSConstants.CONFIG_DISTINCT_ID)
-    /** The last user identified on the server. Kept after logout. */
-    var lastIdentifiedDistinctId: String? by pref(SSConstants.CONFIG_IDENTIFIED_DISTINCT_ID)
     var publicKey: String? by pref(SSConstants.CONFIG_PUBLIC_KEY)
     var host: String? by pref(SSConstants.CONFIG_HOST)
     var fcmToken: String? by pref(SSConstants.CONFIG_FCM_PUSH_TOKEN)

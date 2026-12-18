@@ -3,6 +3,7 @@ package app.suprsend
 import android.os.Looper
 import android.provider.Settings
 import app.suprsend.base.Cancellable
+import app.suprsend.base.LocalStorage
 import app.suprsend.base.ResponseCallback
 import app.suprsend.base.SSConstants
 import app.suprsend.base.sdkCall
@@ -328,7 +329,7 @@ class SuprSendUserTest {
     }
 
     @Test
-    fun sameUserAfterLogoutSkipsIdentifyAndResendsTheToken() = runBlocking<Unit> {
+    fun sameUserAfterLogoutIsIdentifiedAgainAndGetsTheToken() = runBlocking<Unit> {
         suprSend.identify("U1")
         SSInternal.registerDeviceFcmToken("tok1")
         suprSend.reset(true)
@@ -336,9 +337,56 @@ class SuprSendUserTest {
 
         assertTrue(suprSend.identify("U1").isSuccess())
 
-        assertTrue(identifies().isEmpty())
+        assertEquals("the sign-in goes to the server, which checks the user token", 1, identifies().size)
         assertEquals(1, appends().size)
         assertEquals("U1", suprSend.getDistinctId())
+    }
+
+    @Test
+    fun sameUserAfterLogoutWithARejectedTokenIsNotSignedIn() = runBlocking<Unit> {
+        suprSend.identify("U1", SuprSend.IdentifyOptions(userToken = freshJwt(1)))
+        SSInternal.registerDeviceFcmToken("tok1")
+        suprSend.reset(true)
+        server.requests.clear()
+        server.handler = { FakeNetworkClient.status(401, """{"error":{"type":"token_invalid","message":"Token is invalid"}}""") }
+
+        val rejected = suprSend.identify("U1", SuprSend.IdentifyOptions(userToken = expiredJwt()))
+
+        assertFalse(rejected.isSuccess())
+        assertEquals(401, rejected.statusCode)
+        assertFalse(suprSend.isIdentified())
+        assertEquals("only the rejected \$identify: no push token for a user who isn't signed in", 1, server.requests.size)
+        assertEquals(1, identifies().size)
+
+        server.handler = { FakeNetworkClient.ok("{}") }
+        assertTrue(suprSend.identify("U1", SuprSend.IdentifyOptions(userToken = freshJwt(2))).isSuccess())
+        assertEquals(2, identifies().size)
+        assertEquals(1, appends().size)
+    }
+
+    @Test
+    fun sameUserAfterLogoutWithoutATokenIsCheckedByTheServer() = runBlocking<Unit> {
+        suprSend.identify("U1", SuprSend.IdentifyOptions(userToken = freshJwt(1)))
+        suprSend.reset(true)
+        server.requests.clear()
+        server.handler = { FakeNetworkClient.status(401, """{"error":{"type":"token_invalid","message":"Token is invalid"}}""") }
+
+        assertFalse(suprSend.identify("U1").isSuccess())
+
+        assertEquals(1, identifies().size)
+        assertFalse(suprSend.isIdentified())
+    }
+
+    @Test
+    fun userRememberedBy300AfterLogoutIsIdentifiedAgain() = runBlocking<Unit> {
+        // 3.0.0 kept the last identified user after logout and skipped $identify for them.
+        LocalStorage.setValue(SSConstants.CONFIG_IDENTIFIED_DISTINCT_ID, "U1")
+
+        assertTrue(suprSend.identify("U1").isSuccess())
+        assertEquals(1, identifies().size)
+
+        suprSend.reset(true)
+        assertTrue("logout removes what 3.0.0 saved", LocalStorage.getValue(SSConstants.CONFIG_IDENTIFIED_DISTINCT_ID).isNullOrEmpty())
     }
 
     @Test

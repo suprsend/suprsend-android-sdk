@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Signing in again after logout as the same user sends `$identify` again, so the server checks the user token. 3.0.0 skipped the request for the last signed-in user and returned success even when the token was missing, expired or invalid.
+
 ## 3.0.0
 
 Major release. See the [migration guide](docs/migration-guide.md) to upgrade from 2.x.

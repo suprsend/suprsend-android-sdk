@@ -53,8 +53,7 @@ internal object SSConstants {
     const val CONFIG_HOST = "host"
     const val CONFIG_PUBLIC_KEY = "public_key"
     const val CONFIG_DISTINCT_ID = "distinct_id"
-    // The last user identified on the server. Kept after logout, so the same user logging in again needs no $identify
-    // call.
+    // Written by 3.0.0 only: the last identified user, kept after logout. No longer read; removed at logout.
     const val CONFIG_IDENTIFIED_DISTINCT_ID = "identified_distinct_id"
     const val CONFIG_FCM_PUSH_TOKEN = "fcm_push_token"
     // "<token>::<distinctId>::<tenantId>" of the last push token sent successfully.
