@@ -294,120 +294,34 @@ class User internal constructor(emitter: Emitter) {
     /**
      * Sends the user's location for the active tenant (the one set in identify or changeTenant), or for the `default`
      * tenant if none is set. With a user token, the active tenant must match the token's `scope.tenant_id`.
-     * From an Android `Location`:
-     * `setLocation(loc.latitude, loc.longitude, loc.accuracy.toDouble(), loc.time, permission, precision)`.
      *
-     * @param lat Latitude, from -90 to 90.
-     * @param lng Longitude, from -180 to 180.
-     * @param accuracyMeters Accuracy radius in meters, 0 or more. Locations less accurate than 500 m are accepted but
-     * dropped by SuprSend.
-     * @param recordedAt When the location was captured, in milliseconds since the epoch (like `Location.time`). Defaults
-     * to now.
-     * @param permission The app's location permission state, if known.
-     * @param precision The location precision the user granted, as the OS reports it, for example `fine` or `coarse`.
-     * Sent as passed; must not be blank.
-     * @return The server's response, or a validation error (nothing sent) if a value is out of range.
+     * @return The server's response, or a validation error (nothing sent) if lat, lng or accuracyMeters is out of range.
      */
     @JvmSynthetic
-    suspend fun setLocation(
-        lat: Double,
-        lng: Double,
-        accuracyMeters: Double,
-        recordedAt: Long = System.currentTimeMillis(),
-        permission: LocationPermission? = null,
-        precision: String? = null
-    ): ApiResponse = sdkCall {
-        locationError(lat, lng, accuracyMeters, precision)?.let { return@sdkCall invalid(it) }
-        SSInternal.sendLocation(SSInternal.buildLocationPayload(lat, lng, accuracyMeters, recordedAt, permission, precision))
+    suspend fun setLocation(location: UserLocation): ApiResponse = sdkCall {
+        locationError(location.lat, location.lng, location.accuracyMeters)?.let { return@sdkCall invalid(it) }
+        SSInternal.sendLocation(
+            SSInternal.buildLocationPayload(
+                lat = location.lat,
+                lng = location.lng,
+                accuracyMeters = location.accuracyMeters,
+                recordedAt = location.recordedAt ?: System.currentTimeMillis(),
+                permission = location.permission,
+                precision = location.precision
+            )
+        )
     }
 
-    // Callback forms of setLocation; the callback runs on the main thread. Explicit overloads (not @JvmOverloads, which
-    // only drops trailing defaults) so Java can pass any mix of recordedAt, permission and precision without null.
-    fun setLocation(lat: Double, lng: Double, accuracyMeters: Double, callback: ResponseCallback<ApiResponse>): Cancellable =
-        setLocation(lat, lng, accuracyMeters, System.currentTimeMillis(), null, callback)
-
-    fun setLocation(
-        lat: Double,
-        lng: Double,
-        accuracyMeters: Double,
-        recordedAt: Long,
-        callback: ResponseCallback<ApiResponse>
-    ): Cancellable = setLocation(lat, lng, accuracyMeters, recordedAt, null, callback)
-
-    fun setLocation(
-        lat: Double,
-        lng: Double,
-        accuracyMeters: Double,
-        permission: LocationPermission?,
-        callback: ResponseCallback<ApiResponse>
-    ): Cancellable = setLocation(lat, lng, accuracyMeters, System.currentTimeMillis(), permission, callback)
-
-    fun setLocation(
-        lat: Double,
-        lng: Double,
-        accuracyMeters: Double,
-        recordedAt: Long,
-        permission: LocationPermission?,
-        callback: ResponseCallback<ApiResponse>
-    ): Cancellable = locationCallback(lat, lng, accuracyMeters, recordedAt, permission, null, callback)
-
-    fun setLocation(
-        lat: Double,
-        lng: Double,
-        accuracyMeters: Double,
-        precision: String,
-        callback: ResponseCallback<ApiResponse>
-    ): Cancellable = locationCallback(lat, lng, accuracyMeters, System.currentTimeMillis(), null, precision, callback)
-
-    fun setLocation(
-        lat: Double,
-        lng: Double,
-        accuracyMeters: Double,
-        recordedAt: Long,
-        precision: String,
-        callback: ResponseCallback<ApiResponse>
-    ): Cancellable = locationCallback(lat, lng, accuracyMeters, recordedAt, null, precision, callback)
-
-    fun setLocation(
-        lat: Double,
-        lng: Double,
-        accuracyMeters: Double,
-        permission: LocationPermission?,
-        precision: String,
-        callback: ResponseCallback<ApiResponse>
-    ): Cancellable = locationCallback(lat, lng, accuracyMeters, System.currentTimeMillis(), permission, precision, callback)
-
-    fun setLocation(
-        lat: Double,
-        lng: Double,
-        accuracyMeters: Double,
-        recordedAt: Long,
-        permission: LocationPermission?,
-        precision: String,
-        callback: ResponseCallback<ApiResponse>
-    ): Cancellable = locationCallback(lat, lng, accuracyMeters, recordedAt, permission, precision, callback)
-
-    private fun locationCallback(
-        lat: Double,
-        lng: Double,
-        accuracyMeters: Double,
-        recordedAt: Long,
-        permission: LocationPermission?,
-        precision: String?,
-        callback: ResponseCallback<ApiResponse>
-    ): Cancellable = sdkCallWithCallback(callback) { setLocation(lat, lng, accuracyMeters, recordedAt, permission, precision) }
+    fun setLocation(location: UserLocation, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { setLocation(location) }
 
     // endregion
 
-    /**
-     * The first invalid value, checked in the order lat, lng, accuracy, precision; NaN and infinity are invalid, and so
-     * is a blank precision.
-     */
-    private fun locationError(lat: Double, lng: Double, accuracyMeters: Double, precision: String?): String? = when {
+    /** The first invalid value, checked in the order lat, lng, accuracy; NaN and infinity are invalid. */
+    private fun locationError(lat: Double, lng: Double, accuracyMeters: Double): String? = when {
         !lat.isFinite() || lat < -90 || lat > 90 -> INVALID_LAT
         !lng.isFinite() || lng < -180 || lng > 180 -> INVALID_LNG
         !accuracyMeters.isFinite() || accuracyMeters < 0 -> INVALID_ACCURACY
-        precision != null && precision.isBlank() -> INVALID_PRECISION
         else -> null
     }
 
@@ -423,6 +337,5 @@ class User internal constructor(emitter: Emitter) {
         const val INVALID_LAT = "lat must be a number between -90 and 90"
         const val INVALID_LNG = "lng must be a number between -180 and 180"
         const val INVALID_ACCURACY = "accuracyMeters must be a number greater than or equal to 0"
-        const val INVALID_PRECISION = "precision must be a non-empty string"
     }
 }

@@ -18,6 +18,7 @@ import app.suprsend.android.databinding.ViewButtonPairBinding
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ResponseError
 import app.suprsend.model.ResponseStatus
+import app.suprsend.user.UserLocation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
@@ -158,12 +159,14 @@ class HomeActivity : AppCompatActivity() {
         if (!ensureLocationPermission()) return localError("location permission denied")
         val location = DeviceLocation.current(this) ?: return localError("no location available, turn on location")
         return user.setLocation(
-            lat = location.latitude,
-            lng = location.longitude,
-            accuracyMeters = location.accuracy.toDouble(),
-            recordedAt = location.time,
-            permission = DeviceLocation.permission(this),
-            precision = DeviceLocation.precision(this)
+            UserLocation(
+                lat = location.latitude,
+                lng = location.longitude,
+                accuracyMeters = location.accuracy.toDouble(),
+                recordedAt = location.time,
+                permission = DeviceLocation.permission(this),
+                precision = DeviceLocation.precision(this)
+            )
         )
     }
 

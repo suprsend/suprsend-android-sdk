@@ -1,7 +1,7 @@
 package app.suprsend.user
 
 /**
- * The app's location permission state, sent with [User.setLocation]. [wireValue] is the exact server value.
+ * The app's location permission state, sent in a [UserLocation]. [wireValue] is the exact server value.
  */
 enum class LocationPermission(val wireValue: String) {
     /** Location at any time: background location granted, or any location permission before Android 10. */

@@ -17,6 +17,7 @@ import app.suprsend.model.ResponseError
 import app.suprsend.model.ResponseStatus
 import app.suprsend.testing.FakeNetworkClient
 import app.suprsend.user.LocationPermission
+import app.suprsend.user.UserLocation
 import app.suprsend.utils.isoUtc
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -993,7 +994,7 @@ class SuprSendUserTest {
         SSInternal.suprSendData.distinctId = "team/ada"
         SSInternal.suprSendData.tenantId = "tenant a"
 
-        val response = user.setLocation(12.9716, 77.5946, 25.0, 1_700_000_000_000L, LocationPermission.WHILE_USING, "fine")
+        val response = user.setLocation(UserLocation(12.9716, 77.5946, 25.0, 1_700_000_000_000L, LocationPermission.WHILE_USING, "fine"))
 
         assertTrue(response.isSuccess())
         val request = server.requests.single()
@@ -1023,7 +1024,7 @@ class SuprSendUserTest {
         SSInternal.suprSendData.distinctId = "ada"
         val before = System.currentTimeMillis()
 
-        assertTrue(user.setLocation(0.0, 0.0, 0.0).isSuccess())
+        assertTrue(user.setLocation(UserLocation(0.0, 0.0, 0.0)).isSuccess())
 
         val after = System.currentTimeMillis()
         val request = server.requests.single()
@@ -1041,7 +1042,7 @@ class SuprSendUserTest {
         SSInternal.suprSendData.distinctId = "U1"
         SSInternal.suprSendData.tenantId = ""
 
-        user.setLocation(1.0, 2.0, 3.0)
+        user.setLocation(UserLocation(1.0, 2.0, 3.0))
 
         assertEquals("https://host.test/v1/user/U1/location", server.requests.single().url)
     }
@@ -1052,7 +1053,7 @@ class SuprSendUserTest {
         SSInternal.suprSendData.tenantId = "T1"
         assertTrue(suprSend.changeTenant("T2", PushTokenAction.NONE).isSuccess())
 
-        user.setLocation(1.0, 2.0, 3.0)
+        user.setLocation(UserLocation(1.0, 2.0, 3.0))
 
         assertEquals("https://host.test/v1/user/U1/location?tenant_id=T2", server.requests.single { it.url.contains("/location") }.url)
     }
@@ -1079,14 +1080,9 @@ class SuprSendUserTest {
         )
 
         for ((values, message) in cases) {
-            val response = user.setLocation(values[0], values[1], values[2])
+            val response = user.setLocation(UserLocation(values[0], values[1], values[2]))
             assertEquals("$values", ErrorType.VALIDATION_ERROR, response.error?.type)
             assertEquals("$values", message, response.error?.message)
-        }
-        for (blank in listOf("", "  ")) {
-            val response = user.setLocation(1.0, 2.0, 3.0, precision = blank)
-            assertEquals(ErrorType.VALIDATION_ERROR, response.error?.type)
-            assertEquals("precision must be a non-empty string", response.error?.message)
         }
         assertTrue(server.requests.isEmpty())
     }
@@ -1095,7 +1091,7 @@ class SuprSendUserTest {
     fun setLocationSendsGrantedAndPrecisionAsPassed() = runBlocking<Unit> {
         SSInternal.suprSendData.distinctId = "U1"
 
-        assertTrue(user.setLocation(1.0, 2.0, 3.0, permission = LocationPermission.GRANTED, precision = "reducedAccuracy").isSuccess())
+        assertTrue(user.setLocation(UserLocation(1.0, 2.0, 3.0, permission = LocationPermission.GRANTED, precision = "reducedAccuracy")).isSuccess())
 
         val body = body(server.requests.single())
         assertEquals("granted", body.getString("permission"))
@@ -1103,23 +1099,33 @@ class SuprSendUserTest {
     }
 
     @Test
+    fun setLocationSendsABlankPrecisionAsItIs() = runBlocking<Unit> {
+        SSInternal.suprSendData.distinctId = "U1"
+
+        assertTrue(user.setLocation(UserLocation(1.0, 2.0, 3.0, precision = "")).isSuccess())
+        assertTrue(user.setLocation(UserLocation(1.0, 2.0, 3.0, precision = "  ")).isSuccess())
+
+        assertEquals(listOf("", "  "), server.requests.map { body(it).getString("precision") })
+    }
+
+    @Test
     fun setLocationAcceptsTheRangeLimits() = runBlocking<Unit> {
         SSInternal.suprSendData.distinctId = "U1"
 
-        assertTrue(user.setLocation(90.0, 180.0, 0.0).isSuccess())
-        assertTrue(user.setLocation(-90.0, -180.0, 0.0).isSuccess())
+        assertTrue(user.setLocation(UserLocation(90.0, 180.0, 0.0)).isSuccess())
+        assertTrue(user.setLocation(UserLocation(-90.0, -180.0, 0.0)).isSuccess())
 
         assertEquals(2, server.requests.size)
     }
 
     @Test
     fun setLocationBeforeIdentifyFailsWithoutSending() = runBlocking<Unit> {
-        val response = user.setLocation(1.0, 2.0, 3.0)
+        val response = user.setLocation(UserLocation(1.0, 2.0, 3.0))
 
         assertEquals(ErrorType.VALIDATION_ERROR, response.error?.type)
         assertEquals("User isn't authenticated. Call identify method before performing any action", response.error?.message)
         // Values are checked before the identify check.
-        assertEquals("lat must be a number between -90 and 90", user.setLocation(91.0, 2.0, 3.0).error?.message)
+        assertEquals("lat must be a number between -90 and 90", user.setLocation(UserLocation(91.0, 2.0, 3.0)).error?.message)
         assertTrue(server.requests.isEmpty())
     }
 
@@ -1129,7 +1135,7 @@ class SuprSendUserTest {
         val reply = ApiResponse.error(ErrorType.TOKEN_INVALID, "Token is invalid", statusCode = 401)
         server.handler = { reply }
 
-        assertEquals(reply, user.setLocation(1.0, 2.0, 3.0))
+        assertEquals(reply, user.setLocation(UserLocation(1.0, 2.0, 3.0)))
     }
 
     @Test
@@ -1137,26 +1143,20 @@ class SuprSendUserTest {
         val refreshes = AtomicInteger()
         useJwt(jwt(System.currentTimeMillis() / 1000 + 20, 0)) { refreshes.incrementAndGet(); freshJwt(it) }
 
-        assertTrue(user.setLocation(1.0, 2.0, 3.0).isSuccess())
+        assertTrue(user.setLocation(UserLocation(1.0, 2.0, 3.0)).isSuccess())
 
         assertEquals(1, refreshes.get())
         assertEquals(freshJwt(1), server.requests.single().headers["x-ss-signature"])
     }
 
     @Test
-    fun setLocationCallbackFormsDeliverOnTheMainThread() {
+    fun setLocationCallbackFormDeliversOnTheMainThread() {
         SSInternal.suprSendData.distinctId = "U1"
         val recordedAt = 1_700_000_000_000L
 
         val deliveries = listOf(
-            awaitCallback { user.setLocation(1.0, 2.0, 3.0, it) },
-            awaitCallback { user.setLocation(1.0, 2.0, 3.0, recordedAt, it) },
-            awaitCallback { user.setLocation(1.0, 2.0, 3.0, LocationPermission.ALWAYS, it) },
-            awaitCallback { user.setLocation(1.0, 2.0, 3.0, recordedAt, LocationPermission.DENIED, it) },
-            awaitCallback { user.setLocation(1.0, 2.0, 3.0, "fine", it) },
-            awaitCallback { user.setLocation(1.0, 2.0, 3.0, recordedAt, "coarse", it) },
-            awaitCallback { user.setLocation(1.0, 2.0, 3.0, LocationPermission.GRANTED, "fine", it) },
-            awaitCallback { user.setLocation(1.0, 2.0, 3.0, recordedAt, LocationPermission.WHILE_USING, "coarse", it) }
+            awaitCallback { user.setLocation(UserLocation(1.0, 2.0, 3.0), it) },
+            awaitCallback { user.setLocation(UserLocation(1.0, 2.0, 3.0, recordedAt, LocationPermission.DENIED, "coarse"), it) }
         )
 
         deliveries.forEach {
@@ -1164,15 +1164,11 @@ class SuprSendUserTest {
             assertTrue(it.onMainThread)
         }
         val bodies = server.requests.map { body(it) }
-        assertEquals(
-            listOf(null, null, "always", "denied", null, null, "granted", "while_using"),
-            bodies.map { it.optString("permission").ifEmpty { null } }
-        )
-        assertEquals(
-            listOf(null, null, null, null, "fine", "coarse", "fine", "coarse"),
-            bodies.map { it.optString("precision").ifEmpty { null } }
-        )
-        for (i in listOf(1, 3, 5, 7)) assertEquals("2023-11-14T22:13:20.000Z", bodies[i].getString("recorded_at"))
+        assertFalse(bodies[0].has("permission"))
+        assertFalse(bodies[0].has("precision"))
+        assertEquals("denied", bodies[1].getString("permission"))
+        assertEquals("coarse", bodies[1].getString("precision"))
+        assertEquals("2023-11-14T22:13:20.000Z", bodies[1].getString("recorded_at"))
     }
 
     @Test

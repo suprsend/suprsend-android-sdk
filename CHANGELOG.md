@@ -4,7 +4,7 @@
 
 ### Added
 
-- `user.setLocation(lat, lng, accuracyMeters, recordedAt, permission, precision)` sends the user's location for the active tenant. `permission` is the new `LocationPermission` enum, and `precision` is the precision the user granted (`fine` or `coarse`), sent as passed. See [Set Location](docs/events-and-user-methods.md#set-location).
+- `user.setLocation(UserLocation(lat, lng, accuracyMeters, recordedAt, permission, precision))` sends the user's location for the active tenant. `permission` is the new `LocationPermission` enum, and `precision` is the precision the user granted (`fine` or `coarse`), sent as passed. See [Set Location](docs/events-and-user-methods.md#set-location).
 
 ### Fixed
 
