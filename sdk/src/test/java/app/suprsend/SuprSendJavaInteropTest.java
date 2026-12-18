@@ -53,22 +53,26 @@ public class SuprSendJavaInteropTest {
         suprSend.track("viewed", new JSONObject(), response -> others.incrementAndGet());
         suprSend.track("viewed", new JSONObject(), new SuprSend.TrackOptions("T2"), response -> others.incrementAndGet());
         user.set("plan", "pro", response -> others.incrementAndGet());
-        // setLocation: every mix of the optional time and permission, none needing null.
+        // setLocation: every mix of the optional time, permission and precision, none needing null.
         user.setLocation(12.97, 77.59, 25.0, response -> others.incrementAndGet());
         user.setLocation(12.97, 77.59, 25.0, 1_700_000_000_000L, response -> others.incrementAndGet());
         user.setLocation(12.97, 77.59, 25.0, LocationPermission.WHILE_USING, response -> others.incrementAndGet());
         user.setLocation(12.97, 77.59, 25.0, 1_700_000_000_000L, LocationPermission.WHILE_USING, response -> others.incrementAndGet());
+        user.setLocation(12.97, 77.59, 25.0, "fine", response -> others.incrementAndGet());
+        user.setLocation(12.97, 77.59, 25.0, 1_700_000_000_000L, "fine", response -> others.incrementAndGet());
+        user.setLocation(12.97, 77.59, 25.0, LocationPermission.GRANTED, "fine", response -> others.incrementAndGet());
+        user.setLocation(12.97, 77.59, 25.0, 1_700_000_000_000L, LocationPermission.GRANTED, "fine", response -> others.incrementAndGet());
         suprSend.reset(false, response -> others.incrementAndGet());
 
         long deadline = System.currentTimeMillis() + 3000;
-        while ((identified.get() == null || email.get() == null || others.get() < 9) && System.currentTimeMillis() < deadline) {
+        while ((identified.get() == null || email.get() == null || others.get() < 13) && System.currentTimeMillis() < deadline) {
             shadowOf(Looper.getMainLooper()).idle();
             Thread.sleep(10);
         }
 
         assertNotNull(identified.get());
         assertEquals("provided email is invalid", email.get().getError().getMessage());
-        assertEquals(9, others.get());
+        assertEquals(13, others.get());
         assertFalse(cancelledCalled.get());
     }
 

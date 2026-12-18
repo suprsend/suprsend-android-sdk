@@ -36,6 +36,10 @@ internal object DeviceLocation {
         else -> LocationPermission.WHILE_USING
     }
 
+    /** The location precision the user granted: "fine" (precise) or "coarse" (approximate). Call only with [hasPermission]. */
+    fun precision(context: Context): String =
+        if (isGranted(context, Manifest.permission.ACCESS_FINE_LOCATION)) "fine" else "coarse"
+
     /**
      * The newest last known fix if it's under 2 minutes old, else the first new fix from any provider (waiting up to
      * 15 s), else the last known fix however old. Null when location is off or there has never been a fix. Call only

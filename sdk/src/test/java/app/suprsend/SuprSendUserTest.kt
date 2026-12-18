@@ -993,7 +993,7 @@ class SuprSendUserTest {
         SSInternal.suprSendData.distinctId = "team/ada"
         SSInternal.suprSendData.tenantId = "tenant a"
 
-        val response = user.setLocation(12.9716, 77.5946, 25.0, 1_700_000_000_000L, LocationPermission.WHILE_USING)
+        val response = user.setLocation(12.9716, 77.5946, 25.0, 1_700_000_000_000L, LocationPermission.WHILE_USING, "fine")
 
         assertTrue(response.isSuccess())
         val request = server.requests.single()
@@ -1001,7 +1001,10 @@ class SuprSendUserTest {
         assertEquals("https://host.test/v1/user/team%2Fada/location?tenant_id=tenant%20a", request.url)
         val body = body(request)
         assertEquals(
-            setOf("lat", "lng", "accuracy_m", "recorded_at", "permission", "device_id", SSConstants.INSERT_ID, SSConstants.TIME),
+            setOf(
+                "lat", "lng", "accuracy_m", "recorded_at", "permission", "precision", "device_id",
+                SSConstants.INSERT_ID, SSConstants.TIME
+            ),
             body.keys().asSequence().toSet()
         )
         assertEquals(12.9716, body.getDouble("lat"), 0.0)
@@ -1009,6 +1012,7 @@ class SuprSendUserTest {
         assertEquals(25.0, body.getDouble("accuracy_m"), 0.0)
         assertEquals("2023-11-14T22:13:20.000Z", body.getString("recorded_at"))
         assertEquals("while_using", body.getString("permission"))
+        assertEquals("fine", body.getString("precision"))
         assertEquals("test-device", body.getString("device_id"))
         assertTrue(body.getString(SSConstants.INSERT_ID).isNotBlank())
         assertTrue(body.getLong(SSConstants.TIME) > 0)
@@ -1027,6 +1031,7 @@ class SuprSendUserTest {
         assertEquals("https://host.test/v1/user/ada/location", request.url)
         val body = body(request)
         assertFalse("permission is left out when not given", body.has("permission"))
+        assertFalse("precision is left out when not given", body.has("precision"))
         val recordedAt = isoFormat().parse(body.getString("recorded_at"))!!.time
         assertTrue("recorded_at defaults to now", recordedAt in before..after)
     }
@@ -1078,7 +1083,23 @@ class SuprSendUserTest {
             assertEquals("$values", ErrorType.VALIDATION_ERROR, response.error?.type)
             assertEquals("$values", message, response.error?.message)
         }
+        for (blank in listOf("", "  ")) {
+            val response = user.setLocation(1.0, 2.0, 3.0, precision = blank)
+            assertEquals(ErrorType.VALIDATION_ERROR, response.error?.type)
+            assertEquals("precision must be a non-empty string", response.error?.message)
+        }
         assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun setLocationSendsGrantedAndPrecisionAsPassed() = runBlocking<Unit> {
+        SSInternal.suprSendData.distinctId = "U1"
+
+        assertTrue(user.setLocation(1.0, 2.0, 3.0, permission = LocationPermission.GRANTED, precision = "reducedAccuracy").isSuccess())
+
+        val body = body(server.requests.single())
+        assertEquals("granted", body.getString("permission"))
+        assertEquals("reducedAccuracy", body.getString("precision"))
     }
 
     @Test
@@ -1131,7 +1152,11 @@ class SuprSendUserTest {
             awaitCallback { user.setLocation(1.0, 2.0, 3.0, it) },
             awaitCallback { user.setLocation(1.0, 2.0, 3.0, recordedAt, it) },
             awaitCallback { user.setLocation(1.0, 2.0, 3.0, LocationPermission.ALWAYS, it) },
-            awaitCallback { user.setLocation(1.0, 2.0, 3.0, recordedAt, LocationPermission.DENIED, it) }
+            awaitCallback { user.setLocation(1.0, 2.0, 3.0, recordedAt, LocationPermission.DENIED, it) },
+            awaitCallback { user.setLocation(1.0, 2.0, 3.0, "fine", it) },
+            awaitCallback { user.setLocation(1.0, 2.0, 3.0, recordedAt, "coarse", it) },
+            awaitCallback { user.setLocation(1.0, 2.0, 3.0, LocationPermission.GRANTED, "fine", it) },
+            awaitCallback { user.setLocation(1.0, 2.0, 3.0, recordedAt, LocationPermission.WHILE_USING, "coarse", it) }
         )
 
         deliveries.forEach {
@@ -1139,9 +1164,15 @@ class SuprSendUserTest {
             assertTrue(it.onMainThread)
         }
         val bodies = server.requests.map { body(it) }
-        assertEquals(listOf(null, null, "always", "denied"), bodies.map { it.optString("permission").ifEmpty { null } })
-        assertEquals("2023-11-14T22:13:20.000Z", bodies[1].getString("recorded_at"))
-        assertEquals("2023-11-14T22:13:20.000Z", bodies[3].getString("recorded_at"))
+        assertEquals(
+            listOf(null, null, "always", "denied", null, null, "granted", "while_using"),
+            bodies.map { it.optString("permission").ifEmpty { null } }
+        )
+        assertEquals(
+            listOf(null, null, null, null, "fine", "coarse", "fine", "coarse"),
+            bodies.map { it.optString("precision").ifEmpty { null } }
+        )
+        for (i in listOf(1, 3, 5, 7)) assertEquals("2023-11-14T22:13:20.000Z", bodies[i].getString("recorded_at"))
     }
 
     @Test

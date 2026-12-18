@@ -349,13 +349,14 @@ internal object SSInternal {
         return eventPayload
     }
 
-    /** The body of a location request. `device_id` has no `$` prefix, and `permission` is sent only when given. */
+    /** The body of a location request. `device_id` has no `$` prefix; `permission` and `precision` are sent only when given. */
     internal fun buildLocationPayload(
         lat: Double,
         lng: Double,
         accuracyMeters: Double,
         recordedAt: Long,
-        permission: LocationPermission?
+        permission: LocationPermission?,
+        precision: String?
     ): JSONObject = JSONObject().apply {
         put("lat", lat)
         put("lng", lng)
@@ -365,6 +366,7 @@ internal object SSInternal {
         put(SSConstants.INSERT_ID, UUID.randomUUID().toString())
         put(SSConstants.TIME, System.currentTimeMillis())
         if (permission != null) put("permission", permission.wireValue)
+        if (precision != null) put("precision", precision)
     }
 
     /** Headers for every request: the two user-agent headers and the user token. */

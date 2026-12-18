@@ -10,6 +10,9 @@ enum class LocationPermission(val wireValue: String) {
     /** Location only while the app is in use: fine or coarse location granted, without background location. */
     WHILE_USING("while_using"),
 
+    /** Location access is granted, without saying whether it covers the background. */
+    GRANTED("granted"),
+
     /** The user denied location access. */
     DENIED("denied"),
 

@@ -162,7 +162,8 @@ class HomeActivity : AppCompatActivity() {
             lng = location.longitude,
             accuracyMeters = location.accuracy.toDouble(),
             recordedAt = location.time,
-            permission = DeviceLocation.permission(this)
+            permission = DeviceLocation.permission(this),
+            precision = DeviceLocation.precision(this)
         )
     }
 

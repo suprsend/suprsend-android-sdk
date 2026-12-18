@@ -39,7 +39,7 @@ Add the SuprSend SDK to your app's `build.gradle` or `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation("com.suprsend:native:3.0.0")
+    implementation("com.suprsend:native:3.1.0")
 }
 ```
 

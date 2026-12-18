@@ -13,6 +13,7 @@ For the SDK's documentation, see the [repository README](../README.md) and [docs
   - track an event
   - every user method (`set`, `setOnce`, `increment`, `append`, `remove`, `unset`, each in key/value and dictionary form)
   - every channel method (email, SMS, WhatsApp, Slack, MS Teams, Android push, language, timezone)
+  - set location: asks for location permission, then sends this device's location with `user.setLocation`, along with the permission state and the precision granted (`fine` or `coarse`)
   - logout
 - **Preferences screen**: category toggles, channel pills, and per-channel "All / Required" controls. Changes show at once; the SDK sends them about 1s later and reports the result through `SuprSend.shared.emitter`.
 - **Preference options** (gear at the top right of Preferences): the `getPreferences` arguments, which are tenant id, show opt-out channels, tags and locale. Submit saves them and Preferences reloads with them; the SDK reuses them for the updates made there. They are kept across launches and cleared on logout. An empty tenant id uses the active tenant. Tags are sent as plain text, or as a map if you type a JSON object.

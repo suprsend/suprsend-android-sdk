@@ -94,6 +94,49 @@ user.setPreferredLanguage(language: String)
 user.setPreferredLanguage("en")
 ```
 
+#### Set Location
+
+This method will send the user's location for the active tenant set in [identify](../README.md#2-authenticate-user) or [changeTenant](../README.md#change-active-tenant). The SDK doesn't read the device location or ask for location permission: your app gets the location and passes it here.
+
+```kotlin
+user.setLocation(
+    lat: Double,
+    lng: Double,
+    accuracyMeters: Double,
+    recordedAt: Long = System.currentTimeMillis(),
+    permission: LocationPermission? = null,
+    precision: String? = null
+)
+```
+
+```kotlin
+user.setLocation(12.9716, 77.5946, 20.0)
+
+// from an android.location.Location
+user.setLocation(location.latitude, location.longitude, location.accuracy.toDouble(), location.time, LocationPermission.WHILE_USING, "fine")
+```
+
+```java
+// Java
+user.setLocation(12.9716, 77.5946, 20.0, response -> { });
+user.setLocation(12.9716, 77.5946, 20.0, location.getTime(), LocationPermission.WHILE_USING, "fine", response -> { });
+```
+
+| Properties       | Description                                                                                                                                                                              |
+| :--------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| lat\*            | Latitude, from -90 to 90.                                                                                                                                                                |
+| lng\*            | Longitude, from -180 to 180.                                                                                                                                                             |
+| accuracyMeters\* | Accuracy radius in meters, 0 or more. Locations less accurate than 500 m are accepted but dropped by SuprSend, so request precise location in your app.                                 |
+| recordedAt       | When the location was captured, in milliseconds since the epoch (same as `Location.time`). Defaults to now.                                                                              |
+| permission       | The app's location permission state, if known: `ALWAYS`, `WHILE_USING`, `GRANTED`, `DENIED`, `RESTRICTED`, `PROMPT` or `UNKNOWN`. Prefer `ALWAYS` or `WHILE_USING` over `GRANTED`.       |
+| precision        | The location precision the user granted, as the OS reports it: `fine` when `ACCESS_FINE_LOCATION` is granted, `coarse` when only `ACCESS_COARSE_LOCATION` is. Sent as passed.            |
+
+In Java, `recordedAt`, `permission` and `precision` can each be left out, in that order, before the callback.
+
+An out-of-range value, `NaN`, infinity or a blank `precision` returns `VALIDATION_ERROR` and sends nothing. The location isn't queued when the device is offline: the call returns the error and your app can send again later.
+
+If you are using [userToken](https://docs.suprsend.com/docs/client-authentication#2-creating-signed-user-jwt-token), make sure the active tenant matches `scope.tenant_id` passed while creating it else error will be thrown due to scope mismatching.
+
 #### Set
 
 Set is used to set the custom user property or properties. If the property is already present, its value will be replaced.

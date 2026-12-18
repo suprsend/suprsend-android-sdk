@@ -82,7 +82,7 @@ class ExampleAppSmokeTest {
         assertEquals("user-1", activity.findViewById<TextView>(R.id.distinctIdText).text.toString())
         assertEquals("Current: acme", activity.findViewById<TextView>(R.id.tenantStatusText).text.toString())
         assertEquals(6, activity.findViewById<LinearLayout>(R.id.userMethodsContainer).childCount)
-        assertEquals(7, activity.findViewById<LinearLayout>(R.id.channelMethodsContainer).childCount)
+        assertEquals(8, activity.findViewById<LinearLayout>(R.id.channelMethodsContainer).childCount)
 
         val switchButton = activity.findViewById<View>(R.id.switchTenantButton)
         assertFalse("same tenant", switchButton.isEnabled)
