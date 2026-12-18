@@ -9,14 +9,17 @@ import app.suprsend.base.LocalStorage
 import app.suprsend.base.NetworkClient
 import app.suprsend.base.NetworkInfo
 import app.suprsend.base.SSConstants
+import app.suprsend.base.UrlUtils
 import app.suprsend.event.PayloadOfflineStore
 import app.suprsend.log.Logger
 import app.suprsend.log.LoggerCallback
 import app.suprsend.model.ApiResponse
 import app.suprsend.model.ErrorType
 import app.suprsend.model.ResponseStatus
+import app.suprsend.user.LocationPermission
 import app.suprsend.user.preference.Preferences
 import app.suprsend.utils.filterSSReservedKeys
+import app.suprsend.utils.isoUtc
 import com.auth0.android.jwt.JWT
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -62,8 +65,9 @@ internal object SSInternal {
      * - The signed-in user again: with a different token, only the token changes (no token clears it), and the refresh
      *   callback too when one is passed. With the same token, nothing changes. Nothing is sent either way.
      * - Otherwise a new session: the user, token and refresh callback are set first (no callback clears the last one),
-     *   so calls made meanwhile go out for this user. A user this device identified before only gets the push token
-     *   synced; anyone else gets `$identify`, and if that fails the session is reset so the app can call identify again.
+     *   so calls made meanwhile go out for this user. The user still saved as signed in on this install (identify on a
+     *   later launch) only gets the push token synced; anyone else, including the same user after a logout, gets
+     *   `$identify`, and if that fails the session is reset so the app can call identify again.
      */
     @WorkerThread
     fun identify(distinctId: String, options: SuprSend.IdentifyOptions? = null): ApiResponse {
@@ -94,11 +98,10 @@ internal object SSInternal {
             ++sessionGeneration
         }
 
-        // Already known to the server: the last identified user (kept after logout) or the saved signed-in user
-        // (installs from before that key existed). No $identify call, but the push token is synced.
-        if (distinctId == SDKPref.lastIdentifiedDistinctId || distinctId == SDKPref.distinctId) {
-            if (SDKPref.distinctId != distinctId) SDKPref.distinctId = distinctId
-            if (SDKPref.lastIdentifiedDistinctId != distinctId) SDKPref.lastIdentifiedDistinctId = distinctId
+        // Still signed in on this install (the app calls identify on every launch): no $identify call, but the push
+        // token is synced. Logout clears the saved user, so signing in again, even as the same user, goes to the
+        // server, which also checks the user token.
+        if (distinctId == SDKPref.distinctId) {
             syncPushToken()
             return ApiResponse(status = ResponseStatus.SUCCESS)
         }
@@ -112,7 +115,6 @@ internal object SSInternal {
         )
         if (apiResponse.status == ResponseStatus.SUCCESS) {
             SDKPref.distinctId = distinctId
-            SDKPref.lastIdentifiedDistinctId = distinctId
             syncPushToken()
         } else {
             // Reset, so the app can call identify again. Not when a logout or another identify has replaced this
@@ -215,6 +217,26 @@ internal object SSInternal {
         } catch (e: Exception) {
             return ApiResponse.error(type = null, message = "Operator api call failed - $operator for $properties $propertiesJA", exception = e)
         }
+    }
+
+    /**
+     * Sends [payload] (from [buildLocationPayload]) to `v1/user/{id}/location`. The active tenant goes in the
+     * `tenant_id` query parameter; with no tenant the parameter is left out. Not queued when offline.
+     */
+    @WorkerThread
+    fun sendLocation(payload: JSONObject): ApiResponse {
+        val distinctId = suprSendData.distinctId
+        if (distinctId.isNullOrBlank()) return notIdentifiedResponse()
+        val tenantId = suprSendData.tenantId?.ifBlank { null }
+        refreshExpiringUserToken(distinctId)
+        val query = tenantId?.let { "?${SSConstants.TENANT_ID}=${UrlUtils.encodeComponent(it)}" } ?: ""
+        val path = "v1/user/${UrlUtils.encodeComponent(distinctId)}/location$query"
+        return networkClient.httpCall(
+            url = "${suprSendData.host.trimEnd('/')}/$path",
+            authorization = suprSendData.publicApiKey ?: "",
+            requestJson = payload.toString(),
+            headers = requestHeaders()
+        )
     }
 
     /**
@@ -328,6 +350,26 @@ internal object SSInternal {
         return eventPayload
     }
 
+    /** The body of a location request. `device_id` has no `$` prefix; `permission` and `precision` are sent only when given. */
+    internal fun buildLocationPayload(
+        lat: Double,
+        lng: Double,
+        accuracyMeters: Double,
+        recordedAt: Long,
+        permission: LocationPermission?,
+        precision: String?
+    ): JSONObject = JSONObject().apply {
+        put("lat", lat)
+        put("lng", lng)
+        put("accuracy_m", accuracyMeters)
+        put("recorded_at", isoUtc(recordedAt))
+        put("device_id", DeviceInfo.getDeviceId())
+        put(SSConstants.INSERT_ID, UUID.randomUUID().toString())
+        put(SSConstants.TIME, System.currentTimeMillis())
+        if (permission != null) put("permission", permission.wireValue)
+        if (precision != null) put("precision", precision)
+    }
+
     /** Headers for every request: the two user-agent headers and the user token. */
     fun requestHeaders(): Map<String, String>? {
         val headers = hashMapOf<String, String>()
@@ -364,6 +406,8 @@ internal object SSInternal {
             sessionGeneration++
         }
         SDKPref.distinctId = null
+        // 3.0.0 kept the last identified user here after logout and skipped $identify for that user.
+        LocalStorage.remove(SSConstants.CONFIG_IDENTIFIED_DISTINCT_ID)
     }
 
     fun getToken(): String? {

@@ -6,7 +6,7 @@ object Deps {
     //Sdk Details
     const val SDK_PACKAGE_NAME = "app.suprsend"
     private const val MAJOR_VERSION = 3
-    private const val MINOR_VERSION = 0
+    private const val MINOR_VERSION = 1
     private const val PATCH_VERSION = 0
 
     val BUILD_TYPE = BuildType.NATIVE

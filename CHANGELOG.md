@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.1.0
+
+### Added
+
+- `user.setLocation(UserLocation(lat, lng, accuracyMeters, recordedAt, permission, precision))` sends the user's location for the active tenant. `permission` is the new `LocationPermission` enum, and `precision` is the precision the user granted (`fine` or `coarse`), sent as passed. See [Set Location](docs/events-and-user-methods.md#set-location).
+
+### Fixed
+
+- Signing in again after logout as the same user sends `$identify` again, so the server checks the user token. 3.0.0 skipped the request for the last signed-in user and returned success even when the token was missing, expired or invalid.
+
 ## 3.0.0
 
 Major release. See the [migration guide](docs/migration-guide.md) to upgrade from 2.x.

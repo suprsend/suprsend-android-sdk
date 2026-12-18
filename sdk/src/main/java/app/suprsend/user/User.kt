@@ -289,6 +289,42 @@ class User internal constructor(emitter: Emitter) {
 
     // endregion
 
+    // region location
+
+    /**
+     * Sends the user's location for the active tenant (the one set in identify or changeTenant), or for the `default`
+     * tenant if none is set. With a user token, the active tenant must match the token's `scope.tenant_id`.
+     *
+     * @return The server's response, or a validation error (nothing sent) if lat, lng or accuracyMeters is out of range.
+     */
+    @JvmSynthetic
+    suspend fun setLocation(location: UserLocation): ApiResponse = sdkCall {
+        locationError(location.lat, location.lng, location.accuracyMeters)?.let { return@sdkCall invalid(it) }
+        SSInternal.sendLocation(
+            SSInternal.buildLocationPayload(
+                lat = location.lat,
+                lng = location.lng,
+                accuracyMeters = location.accuracyMeters,
+                recordedAt = location.recordedAt ?: System.currentTimeMillis(),
+                permission = location.permission,
+                precision = location.precision
+            )
+        )
+    }
+
+    fun setLocation(location: UserLocation, callback: ResponseCallback<ApiResponse>): Cancellable =
+        sdkCallWithCallback(callback) { setLocation(location) }
+
+    // endregion
+
+    /** The first invalid value, checked in the order lat, lng, accuracy; NaN and infinity are invalid. */
+    private fun locationError(lat: Double, lng: Double, accuracyMeters: Double): String? = when {
+        !lat.isFinite() || lat < -90 || lat > 90 -> INVALID_LAT
+        !lng.isFinite() || lng < -180 || lng > 180 -> INVALID_LNG
+        !accuracyMeters.isFinite() || accuracyMeters < 0 -> INVALID_ACCURACY
+        else -> null
+    }
+
     private fun channelOperation(operator: String, channel: String, value: Any): ApiResponse =
         SSInternal.trackOperator(operator = operator, properties = JSONObject().put(channel, value), ignoreFilter = true)
 
@@ -298,5 +334,8 @@ class User internal constructor(emitter: Emitter) {
         // Validation messages; the value itself isn't repeated.
         const val INVALID_EMAIL = "provided email is invalid"
         const val INVALID_MOBILE = "provided mobile number is invalid, must be as per E.164 standard"
+        const val INVALID_LAT = "lat must be a number between -90 and 90"
+        const val INVALID_LNG = "lng must be a number between -180 and 180"
+        const val INVALID_ACCURACY = "accuracyMeters must be a number greater than or equal to 0"
     }
 }

@@ -5,7 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.widget.LinearLayout
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -14,6 +16,10 @@ import app.suprsend.SuprSend
 import app.suprsend.android.databinding.ActivityHomeBinding
 import app.suprsend.android.databinding.ViewButtonPairBinding
 import app.suprsend.model.ApiResponse
+import app.suprsend.model.ResponseError
+import app.suprsend.model.ResponseStatus
+import app.suprsend.user.UserLocation
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -28,6 +34,14 @@ class HomeActivity : AppCompatActivity() {
     private val user get() = SuprSend.shared.user
 
     private class TestAction(val title: String, val call: suspend () -> ApiResponse)
+
+    /** The open location permission request's answer: true when fine or coarse location was granted. */
+    private var locationPermissionResult: CompletableDeferred<Boolean>? = null
+    private val locationPermissionRequest =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            locationPermissionResult?.complete(grants.values.any { it })
+            locationPermissionResult = null
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -137,6 +151,45 @@ class HomeActivity : AppCompatActivity() {
             TestAction("remove Android push") { user.removeFcmPush(SAMPLE_PUSH_TOKEN) })
         addPair(container, TestAction("set language (en)") { user.setPreferredLanguage("en") },
             TestAction("set timezone") { user.setTimezone("America/Los_Angeles") })
+        addSingle(container, TestAction("set location") { sendDeviceLocation() })
+    }
+
+    /** Sends this device's location, asking for location permission first. */
+    private suspend fun sendDeviceLocation(): ApiResponse {
+        if (!ensureLocationPermission()) return localError("location permission denied")
+        val location = DeviceLocation.current(this) ?: return localError("no location available, turn on location")
+        return user.setLocation(
+            UserLocation(
+                lat = location.latitude,
+                lng = location.longitude,
+                accuracyMeters = location.accuracy.toDouble(),
+                recordedAt = location.time,
+                permission = DeviceLocation.permission(this),
+                precision = DeviceLocation.precision(this)
+            )
+        )
+    }
+
+    /** Asks for location permission unless it's already granted; true once fine or coarse location is granted. */
+    private suspend fun ensureLocationPermission(): Boolean {
+        if (DeviceLocation.hasPermission(this)) return true
+        locationPermissionResult?.cancel() // a request from an earlier tap
+        val result = CompletableDeferred<Boolean>()
+        locationPermissionResult = result
+        locationPermissionRequest.launch(DeviceLocation.PERMISSIONS)
+        return result.await()
+    }
+
+    /** A failure found by the example itself, shown like an SDK error. */
+    private fun localError(message: String) = ApiResponse(ResponseStatus.ERROR, error = ResponseError(message = message))
+
+    /** One button in a pair row, so it's as wide as the others. */
+    private fun addSingle(container: LinearLayout, action: TestAction) {
+        val row = ViewButtonPairBinding.inflate(layoutInflater, container, false)
+        row.leftButton.text = action.title
+        row.leftButton.setOnClickListener { runTest(action) }
+        row.rightButton.visibility = View.INVISIBLE
+        container.addView(row.root)
     }
 
     private fun addPair(container: LinearLayout, left: TestAction, right: TestAction) {
