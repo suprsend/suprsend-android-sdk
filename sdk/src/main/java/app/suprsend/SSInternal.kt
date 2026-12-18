@@ -65,8 +65,9 @@ internal object SSInternal {
      * - The signed-in user again: with a different token, only the token changes (no token clears it), and the refresh
      *   callback too when one is passed. With the same token, nothing changes. Nothing is sent either way.
      * - Otherwise a new session: the user, token and refresh callback are set first (no callback clears the last one),
-     *   so calls made meanwhile go out for this user. A user this device identified before only gets the push token
-     *   synced; anyone else gets `$identify`, and if that fails the session is reset so the app can call identify again.
+     *   so calls made meanwhile go out for this user. The user still saved as signed in on this install (identify on a
+     *   later launch) only gets the push token synced; anyone else, including the same user after a logout, gets
+     *   `$identify`, and if that fails the session is reset so the app can call identify again.
      */
     @WorkerThread
     fun identify(distinctId: String, options: SuprSend.IdentifyOptions? = null): ApiResponse {
