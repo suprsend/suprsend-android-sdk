@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.1
+
+### Changed
+
+- `identify` now also sends `$anon_id` in the `$identify` event, set to the user's distinct id like `$identified_id`.
+
 ## 3.1.0
 
 ### Added

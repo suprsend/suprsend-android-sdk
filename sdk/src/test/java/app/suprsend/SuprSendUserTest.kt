@@ -560,6 +560,15 @@ class SuprSendUserTest {
         assertEquals("pro", body(server.requests[2]).getJSONObject(SSConstants.SET).getString("plan"))
     }
 
+    @Test
+    fun identifySendsTheUserAsIdentifiedIdAndAnonId() = runBlocking<Unit> {
+        assertTrue(suprSend.identify("U1").isSuccess())
+
+        val properties = body(identifies().single()).getJSONObject(SSConstants.PROPERTIES)
+        assertEquals("U1", properties.getString(SSConstants.IDENTIFIED_ID))
+        assertEquals("U1", properties.getString(SSConstants.ANON_ID))
+    }
+
     // Android's org.json writes a List or Map put into a JSONObject as its toString() ("[a, b]"); these must arrive as JSON.
     @Test
     fun keyValueMethodsSendListsMapsAndArraysAsJson() = runBlocking<Unit> {

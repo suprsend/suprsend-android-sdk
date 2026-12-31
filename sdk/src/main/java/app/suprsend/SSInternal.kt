@@ -110,6 +110,7 @@ internal object SSInternal {
             distinctId = distinctId,
             properties = JSONObject().apply {
                 put(SSConstants.IDENTIFIED_ID, distinctId)
+                put(SSConstants.ANON_ID, distinctId)
             },
             ignoreFilter = true
         )

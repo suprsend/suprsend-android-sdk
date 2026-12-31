@@ -15,6 +15,7 @@ internal object SSConstants {
     const val INSERT_ID = "\$insert_id"
     const val TIME = "\$time"
     const val IDENTIFIED_ID = "\$identified_id"
+    const val ANON_ID = "\$anon_id"
     const val IDENTIFY = "\$identify"
     const val PROPERTIES = "properties"
 
